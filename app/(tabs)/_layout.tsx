@@ -15,20 +15,11 @@ export default function TabLayout() {
           }}
         >
           <Tabs.Screen
-            name="read"
-            options={{
-              title: "Read",
-              tabBarIcon: ({ color, size }) => (
-                <MaterialIcons name="auto-stories" size={size} color={color} />
-              ),
-            }}
-          />
-          <Tabs.Screen
             name="listen"
             options={{
               title: "Listen",
               tabBarIcon: ({ color, size }) => (
-                <MaterialIcons name="menu-book" size={size} color={color} />
+                <MaterialIcons name="headphones" size={size} color={color} />
               ),
             }}
           />
@@ -39,12 +30,6 @@ export default function TabLayout() {
               tabBarIcon: ({ color, size }) => (
                 <MaterialIcons name="radio" size={size} color={color} />
               ),
-            }}
-          />
-          <Tabs.Screen
-            name="reader/[lang]/[page]"
-            options={{
-              href: null,
             }}
           />
         </Tabs>

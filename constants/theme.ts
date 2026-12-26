@@ -6,34 +6,34 @@
 export const colors = {
   // Primary colors (matches tailwind.config.js)
   primary: {
-    DEFAULT: "#d4a843", // royal gold
-    dark: "#b58c2c", // deep gold
-    light: "#e0bd5e", // light gold
+    DEFAULT: "#d4a24c",
+    dark: "#a4772f",
+    light: "#e3bc70",
   },
 
   // Background colors
   background: {
-    primary: "#0a0e1c",
-    secondary: "#101729",
-    tertiary: "#1b2740",
+    primary: "#fcfaf5",
+    secondary: "#f4efe4",
+    tertiary: "#eae1d0",
   },
 
   // Text colors
   text: {
-    primary: "rgba(255, 255, 255, 0.9)",
-    secondary: "#a3a3a3", // neutral-400
-    muted: "#525252", // neutral-600
+    primary: "#17130b",
+    secondary: "#665f52",
+    muted: "#8b8375",
   },
 
   // Status colors
   status: {
-    live: "#ef4444", // red-500
-    error: "#ef4444", // red-500
+    live: "#dc2626",
+    error: "#dc2626",
   },
 
   // Accent colors
   accent: {
-    gold: "#d4a843", // royal gold
+    gold: "#d4a24c",
   },
 };
 

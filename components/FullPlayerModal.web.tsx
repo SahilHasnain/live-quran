@@ -23,10 +23,10 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
   return (
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View className="flex-1 items-center justify-center bg-black/70 px-8">
-        <View className="w-full max-w-[960px] overflow-hidden rounded-[36px] border border-white/10 bg-[#0d1424]">
+         <View className="w-full max-w-[960px] overflow-hidden rounded-[36px] border border-black/10 bg-white">
           <View className="flex-row">
             <View className="flex-1 border-r border-white/10 p-8">
-              <Text className="text-3xl font-bold text-white">
+               <Text className="text-3xl font-bold text-[#17130b]">
                 {currentTrack.title}
               </Text>
 
@@ -48,12 +48,12 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                   onPress={onClose}
                   className="rounded-full border border-white/10 px-5 py-3"
                 >
-                  <Text className="text-sm font-medium text-neutral-200">Close</Text>
+                   <Text className="text-sm font-medium text-[#665f52]">Close</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-            <View className="w-[420px] bg-[#080d18] p-8">
+             <View className="w-[420px] bg-[#f4efe4] p-8">
               <Image
                 source={thumbnailSource}
                 style={{ width: "100%", height: 236, borderRadius: 28 }}

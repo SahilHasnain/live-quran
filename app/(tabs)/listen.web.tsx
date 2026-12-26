@@ -308,21 +308,21 @@ export default function BrowseWebScreen() {
       >
         <View className="mb-8 flex-row items-start justify-between">
           <View className="max-w-[680px]">
-            <Text className="text-4xl font-bold leading-[48px] text-white">
+            <Text className="text-4xl font-bold leading-[48px] text-[#17130b]">
               Browse
             </Text>
           </View>
 
-          <View className="w-[340px] rounded-[28px] border border-white/10 bg-[#101729] p-5">
+          <View className="w-[340px] rounded-[28px] border border-black/10 bg-white p-5">
             <View className="mt-4 flex-row items-center gap-3">
-              <View className="flex-1 flex-row items-center rounded-2xl border border-white/10 bg-black/20 px-4">
-                <MaterialIcons name="search" size={20} color="#737373" />
+              <View className="flex-1 flex-row items-center rounded-2xl border border-black/10 bg-[#f4efe4] px-4">
+                <MaterialIcons name="search" size={20} color="#8b8375" />
                 <TextInput
                   value={searchQuery}
                   onChangeText={onSearchChange}
                   placeholder="Search audios..."
                   placeholderTextColor="#737373"
-                  className="flex-1 py-4 pl-3 text-sm text-white"
+                  className="flex-1 py-4 pl-3 text-sm text-[#17130b]"
                 />
               </View>
               <TouchableOpacity
@@ -330,7 +330,7 @@ export default function BrowseWebScreen() {
                 className={`h-14 w-14 items-center justify-center rounded-2xl border ${
                   isShuffled
                     ? "border-gold-400/30 bg-gold-500/10"
-                    : "border-white/10 bg-black/20"
+                    : "border-black/10 bg-[#f4efe4]"
                 }`}
               >
                 <MaterialIcons
@@ -353,12 +353,12 @@ export default function BrowseWebScreen() {
                 className={`w-[250px] rounded-[28px] border p-5 ${
                   isActive
                     ? "border-gold-400/40 bg-gold-500/10"
-                    : "border-white/10 bg-[#101729]"
+                    : "border-black/10 bg-white"
                 }`}
               >
                 <Text
                   className={`text-xl font-semibold ${
-                    isActive ? "text-white" : "text-neutral-200"
+                    isActive ? "text-[#17130b]" : "text-neutral-200"
                   }`}
                 >
                   {item.label}
@@ -373,12 +373,12 @@ export default function BrowseWebScreen() {
           <TouchableOpacity
             onPress={() => setFilter("all")}
             className={`rounded-full px-5 py-2 ${
-              filter === "all" ? "bg-gold-500/20" : "bg-white/10"
+              filter === "all" ? "bg-gold-500/20" : "bg-black/5"
             }`}
           >
             <Text
               className={`text-sm font-medium ${
-                filter === "all" ? "text-gold-400" : "text-white/70"
+                filter === "all" ? "text-gold-400" : "text-[#17130b]/70"
               }`}
             >
               All
@@ -387,12 +387,12 @@ export default function BrowseWebScreen() {
           <TouchableOpacity
             onPress={() => setFilter("downloaded")}
             className={`rounded-full px-5 py-2 ${
-              filter === "downloaded" ? "bg-gold-500/20" : "bg-white/10"
+              filter === "downloaded" ? "bg-gold-500/20" : "bg-black/5"
             }`}
           >
             <Text
               className={`text-sm font-medium ${
-                filter === "downloaded" ? "text-gold-400" : "text-white/70"
+                filter === "downloaded" ? "text-gold-400" : "text-[#17130b]/70"
               }`}
             >
               Downloaded
@@ -403,7 +403,7 @@ export default function BrowseWebScreen() {
         {/* Recently Played */}
         {history.length > 0 && (
           <View className="mb-10">
-            <Text className="mb-4 text-sm font-semibold text-white/60 uppercase tracking-wider">
+            <Text className="mb-4 text-sm font-semibold text-[#17130b]/60 uppercase tracking-wider">
               Recently Played
             </Text>
             <View className="flex-row gap-4">
@@ -427,7 +427,7 @@ export default function BrowseWebScreen() {
                         h.mode as AudioMode,
                       );
                     }}
-                    className="w-48 overflow-hidden rounded-2xl border border-white/10 bg-[#101729]"
+                    className="w-48 overflow-hidden rounded-2xl border border-black/10 bg-white"
                   >
                     <View style={{ aspectRatio: 16 / 9 }}>
                       <Image
@@ -436,16 +436,16 @@ export default function BrowseWebScreen() {
                         contentFit="cover"
                       />
                       {isCurrent && (
-                        <View className="absolute inset-0 items-center justify-center bg-black/40">
+                        <View className="absolute inset-0 items-center justify-center bg-black/10">
                           <MaterialIcons name="equalizer" size={24} color={colors.primary.light} />
                         </View>
                       )}
                     </View>
                     <View className="p-3">
-                      <Text className="text-sm font-medium text-white" numberOfLines={1}>
+                      <Text className="text-sm font-medium text-[#17130b]" numberOfLines={1}>
                         {h.title}
                       </Text>
-                      <Text className="mt-1 text-xs text-neutral-500">
+                      <Text className="mt-1 text-xs text-[#8b8375]">
                         {formatPlayedAt(h.playedAt)}
                       </Text>
                     </View>
@@ -459,17 +459,17 @@ export default function BrowseWebScreen() {
         {loading ? (
           <View className="items-center justify-center py-24">
             <ActivityIndicator size="large" color={colors.primary.light} />
-            <Text className="mt-4 text-neutral-400">Loading library...</Text>
+            <Text className="mt-4 text-[#8b8375]">Loading library...</Text>
           </View>
         ) : error ? (
           <View className="rounded-[28px] border border-red-500/20 bg-red-500/10 p-8">
-            <Text className="text-lg font-semibold text-white">{error}</Text>
+            <Text className="text-lg font-semibold text-[#17130b]">{error}</Text>
           </View>
         ) : (
           <>
             {featured.length > 0 && (
               <View className="mb-10">
-                <Text className="mb-5 text-sm font-semibold text-white">Featured</Text>
+                <Text className="mb-5 text-sm font-semibold text-[#17130b]">Featured</Text>
                 <View className="flex-row gap-5">
                   {featured.map((item) => {
                     const thumbnailUri = item.thumbnail || getThumbnailUrl(item.youtubeId);
@@ -479,7 +479,7 @@ export default function BrowseWebScreen() {
                         key={item.$id}
                         onPress={() => handlePlay(item)}
                         activeOpacity={0.85}
-                        className="flex-1 overflow-hidden rounded-[30px] border border-white/10 bg-[#101729]"
+                        className="flex-1 overflow-hidden rounded-[30px] border border-black/10 bg-white"
                       >
                         <View style={{ aspectRatio: 16 / 9 }}>
                           <Image
@@ -490,11 +490,11 @@ export default function BrowseWebScreen() {
                           />
                         </View>
                         <View className="p-6">
-                          <Text className="text-xl font-semibold text-white" numberOfLines={2}>
+                          <Text className="text-xl font-semibold text-[#17130b]" numberOfLines={2}>
                             {item.title}
                           </Text>
                           <View className="mt-5 flex-row items-center justify-between gap-2">
-                            <Text className="text-sm text-neutral-400">
+                            <Text className="text-sm text-[#8b8375]">
                               {formatDuration(item.duration)}
                             </Text>
                             <MaterialIcons
@@ -511,7 +511,7 @@ export default function BrowseWebScreen() {
               </View>
             )}
 
-            <Text className="mb-5 text-sm font-semibold text-white">All</Text>
+            <Text className="mb-5 text-sm font-semibold text-[#17130b]">All</Text>
 
             <View className="flex-row flex-wrap justify-between">
               {displayAudios.map((item) => {
@@ -523,7 +523,7 @@ export default function BrowseWebScreen() {
                 return (
                   <View
                     key={item.$id}
-                    className="mb-6 overflow-hidden rounded-[26px] border border-white/10 bg-[#0d1424]"
+                    className="mb-6 overflow-hidden rounded-[26px] border border-black/10 bg-white"
                     style={{ width: "32%" }}
                   >
                     <TouchableOpacity activeOpacity={0.9} onPress={() => handlePlay(item)}>
@@ -535,7 +535,7 @@ export default function BrowseWebScreen() {
                           transition={200}
                         />
                         {progressPercent > 0 && (
-                          <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
+                          <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/10">
                             <View
                               className="h-full bg-gold-400"
                               style={{ width: `${progressPercent}%` }}
@@ -548,14 +548,14 @@ export default function BrowseWebScreen() {
                     <View className="p-5">
                       <Text
                         className={`text-base font-semibold ${
-                          isCurrentlyPlaying ? "text-primary-light" : "text-white"
+                          isCurrentlyPlaying ? "text-primary-light" : "text-[#17130b]"
                         }`}
                         numberOfLines={2}
                       >
                         {item.title}
                       </Text>
                       <View className="mt-3 flex-row items-center justify-between">
-                        <Text className="text-sm text-neutral-400">
+                        <Text className="text-sm text-[#8b8375]">
                           {formatDuration(item.duration)}
                         </Text>
                         <MaterialIcons
@@ -573,12 +573,12 @@ export default function BrowseWebScreen() {
             {displayAudios.length < total && (
               <TouchableOpacity
                 onPress={() => void loadMore()}
-                className="mt-2 self-center rounded-full border border-white/10 bg-white/5 px-6 py-3"
+                className="mt-2 self-center rounded-full border border-black/10 bg-black/5 px-6 py-3"
               >
                 {loadingMore ? (
                   <ActivityIndicator size="small" color={colors.primary.light} />
                 ) : (
-                  <Text className="text-sm font-semibold text-white">Load More</Text>
+                  <Text className="text-sm font-semibold text-[#17130b]">Load More</Text>
                 )}
               </TouchableOpacity>
             )}

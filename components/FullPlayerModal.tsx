@@ -74,7 +74,7 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
       animationType="fade"
       onRequestClose={onClose}
     >
-      <View className="flex-1 bg-[#0a0e1c]">
+      <View className="flex-1 bg-[#fcfaf5]">
         <Image
           source={require("@/assets/images/quran-bg-v2.jpg")}
           style={StyleSheet.absoluteFillObject}
@@ -90,12 +90,12 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
           transition={200}
         />
         <LinearGradient
-          colors={["rgba(8,12,26,0.14)", "rgba(8,12,26,0.28)", "rgba(10,14,28,0.56)"]}
+          colors={["rgba(252,250,245,0.12)", "rgba(252,250,245,0.3)", "rgba(252,250,245,0.78)"]}
           locations={[0, 0.45, 1]}
           style={StyleSheet.absoluteFillObject}
         />
         <LinearGradient
-          colors={["rgba(16,23,41,0.22)", "rgba(16,23,41,0.03)", "rgba(16,23,41,0.4)"]}
+          colors={["rgba(244,239,228,0.28)", "rgba(244,239,228,0.05)", "rgba(244,239,228,0.72)"]}
           locations={[0, 0.4, 1]}
           style={StyleSheet.absoluteFillObject}
         />
@@ -106,8 +106,8 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
           >
             <TouchableOpacity
               onPress={() => setIsAutoplay(!isAutoplay)}
-              className={`h-10 px-4 items-center justify-center rounded-full border border-black/40 ${
-                isAutoplay ? "bg-gold-400/10" : "bg-black/35"
+              className={`h-10 px-4 items-center justify-center rounded-full border border-black/10 ${
+                isAutoplay ? "bg-gold-400/10" : "bg-black/5"
               }`}
               accessibilityRole="button"
               accessibilityLabel={
@@ -116,7 +116,7 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
             >
               <Text
                 className={`text-sm font-semibold ${
-                  isAutoplay ? "text-gold-200" : "text-white/75"
+                  isAutoplay ? "text-gold-200" : "text-[#17130b]/75"
                 }`}
               >
                 Autoplay
@@ -137,7 +137,7 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                   accessibilityLabel="Seek audio position"
                   accessibilityHint="Tap the progress bar to jump to a specific time"
                 >
-                  <View className="h-[2px] overflow-hidden rounded-full bg-white/10">
+                  <View className="h-[2px] overflow-hidden rounded-full bg-black/5">
                     <View
                       className="h-[2px] rounded-full bg-primary/60"
                       style={{ width: `${progressPercent}%` }}
@@ -146,10 +146,10 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                 </Pressable>
 
                 <View className="flex-row items-center justify-between mt-2">
-                  <Text className="text-xs text-neutral-300">
+                  <Text className="text-xs text-[#665f52]">
                     {formatDuration(Math.floor(safePosition))}
                   </Text>
-                  <Text className="text-xs text-neutral-400">
+                  <Text className="text-xs text-[#8b8375]">
                     -{formatDuration(Math.floor(remainingSeconds))}
                   </Text>
                 </View>
@@ -171,12 +171,12 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                 }
               >
                 {isBrowseBuffering ? (
-                  <ActivityIndicator size="small" color="white" />
+                  <ActivityIndicator size="small" color="#a4772f" />
                 ) : (
                   <MaterialIcons
                     name={isBrowsePlaying ? "pause" : "play-arrow"}
                     size={48}
-                    color="white"
+                    color="#a4772f"
                   />
                 )}
               </TouchableOpacity>

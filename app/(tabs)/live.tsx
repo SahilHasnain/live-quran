@@ -100,7 +100,7 @@ export default function Index() {
   };
 
   return (
-    <View className="flex-1 bg-[#0a0e1c]">
+    <View className="flex-1 bg-[#fcfaf5]">
       <Image
         source={require("@/assets/images/quran-bg-v2.jpg")}
         style={StyleSheet.absoluteFillObject}
@@ -116,16 +116,16 @@ export default function Index() {
         transition={200}
       />
       <LinearGradient
-        colors={["rgba(8,12,26,0.08)", "rgba(10,14,28,0.22)", "rgba(10,14,28,0.48)"]}
+        colors={["rgba(252,250,245,0.12)", "rgba(252,250,245,0.34)", "rgba(252,250,245,0.78)"]}
         locations={[0, 0.45, 1]}
         style={StyleSheet.absoluteFillObject}
       />
       <LinearGradient
-        colors={["rgba(212,168,67,0.06)", "rgba(212,168,67,0)", "rgba(0,0,0,0.08)"]}
+        colors={["rgba(212,162,76,0.08)", "rgba(212,162,76,0)", "rgba(38,29,14,0.05)"]}
         locations={[0, 0.35, 1]}
         style={StyleSheet.absoluteFillObject}
       />
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Mode Dropdown Modal */}
       <Modal
@@ -135,21 +135,21 @@ export default function Index() {
         onRequestClose={() => setShowModeMenu(false)}
       >
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
-          <View className="flex-1 bg-black/50">
+          <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[72px] right-4 bg-[#131b2e] rounded-xl overflow-hidden shadow-lg border border-neutral-800">
+              <View className="absolute top-[72px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
                 {MODES.map((m, index) => (
                   <TouchableOpacity
                     key={m.key}
                     onPress={() => handleModeSwitch(m.key)}
                     disabled={isLiveLoading}
-                    className={`px-4 py-3 flex-row items-center justify-between ${index < MODES.length - 1 ? "border-b border-neutral-800" : ""
+                    className={`px-4 py-3 flex-row items-center justify-between ${index < MODES.length - 1 ? "border-b border-black/10" : ""
                       } ${currentMode === m.key ? "bg-primary/20" : ""} ${isLiveLoading ? "opacity-50" : ""
                       }`}
                     style={{ minWidth: 140 }}
                   >
                     <Text
-                      className={`font-medium ${currentMode === m.key ? "text-primary-light" : "text-white"
+                      className={`font-medium ${currentMode === m.key ? "text-primary-light" : "text-[#17130b]"
                         }`}
                     >
                       {m.label}
@@ -173,13 +173,13 @@ export default function Index() {
         onRequestClose={() => setShowSleepTimerMenu(false)}
       >
         <TouchableWithoutFeedback onPress={() => setShowSleepTimerMenu(false)}>
-          <View className="flex-1 bg-black/50">
+          <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute bottom-44 right-6 bg-[#131b2e] rounded-xl overflow-hidden shadow-lg border border-neutral-800">
+              <View className="absolute bottom-44 right-6 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
                 {sleepTimerMinutes && (
                   <TouchableOpacity
                     onPress={handleCancelSleepTimer}
-                    className="px-4 py-3 flex-row items-center justify-between border-b border-neutral-800 bg-red-500/10"
+                    className="px-4 py-3 flex-row items-center justify-between border-b border-black/10 bg-red-500/10"
                     style={{ minWidth: 140 }}
                   >
                     <Text className="font-medium text-red-400">Cancel Timer</Text>
@@ -190,12 +190,12 @@ export default function Index() {
                   <TouchableOpacity
                     key={option.minutes}
                     onPress={() => handleSleepTimerSelect(option.minutes)}
-                    className={`px-4 py-3 flex-row items-center justify-between ${index < SLEEP_TIMER_OPTIONS.length - 1 || sleepTimerMinutes ? "border-b border-neutral-800" : ""
+                    className={`px-4 py-3 flex-row items-center justify-between ${index < SLEEP_TIMER_OPTIONS.length - 1 || sleepTimerMinutes ? "border-b border-black/10" : ""
                       } ${sleepTimerMinutes === option.minutes ? "bg-primary/20" : ""}`}
                     style={{ minWidth: 140 }}
                   >
                     <Text
-                      className={`font-medium ${sleepTimerMinutes === option.minutes ? "text-primary-light" : "text-white"
+                      className={`font-medium ${sleepTimerMinutes === option.minutes ? "text-primary-light" : "text-[#17130b]"
                         }`}
                     >
                       {option.label}
@@ -213,7 +213,7 @@ export default function Index() {
 
       {/* Loading Overlay */}
       {isLiveLoading && (
-        <View className="absolute inset-0 bg-[#0a0e1c]/95 z-50 items-center justify-center">
+        <View className="absolute inset-0 bg-[#fcfaf5]/95 z-50 items-center justify-center">
           <View className="items-center">
             <Image
               source={require("@/assets/images/headphone-v1.png")}
@@ -221,10 +221,10 @@ export default function Index() {
               resizeMode="contain"
             />
             <ActivityIndicator size="large" color={colors.primary.light} />
-            <Text className="mt-4 text-lg font-semibold text-white/90">
+            <Text className="mt-4 text-lg font-semibold text-[#17130b]">
               Loading {getModeDisplayName(currentMode)}...
             </Text>
-            <Text className="mt-2 text-sm text-neutral-400">Please wait</Text>
+            <Text className="mt-2 text-sm text-[#8b8375]">Please wait</Text>
           </View>
         </View>
       )}
@@ -239,13 +239,13 @@ export default function Index() {
               resizeMode="contain"
             />
             <View>
-              <Text className="text-xl font-bold text-white/90">
+              <Text className="text-xl font-bold text-[#17130b]">
                 Quran Radio
               </Text>
               {/* Live Badge Below Text */}
               <View className="mt-1 self-start bg-green-500/90 px-2 py-0.5 rounded flex-row items-center">
                 <View className="w-1 h-1 mr-1 bg-white rounded-full" />
-                <Text className="text-white text-[8px] font-bold uppercase tracking-wider">
+                <Text className="text-[#17130b] text-[8px] font-bold uppercase tracking-wider">
                   Live
                 </Text>
               </View>
@@ -261,13 +261,13 @@ export default function Index() {
                 }`}
               accessibilityLabel="Select mode"
             >
-              <Text className="text-sm font-semibold text-white">
+              <Text className="text-sm font-semibold text-[#17130b]">
                 {getModeLabel(currentMode)}
               </Text>
               <MaterialIcons
                 name={showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"}
                 size={20}
-                color="white"
+                color="#a4772f"
               />
             </TouchableOpacity>
           </View>
@@ -282,10 +282,10 @@ export default function Index() {
               <View className="items-center justify-center w-20 h-20 mb-4 rounded-full bg-red-500/10">
                 <MaterialIcons name="warning" size={48} color="#ef4444" />
               </View>
-              <Text className="mb-2 text-lg font-semibold text-center text-white/90">
+              <Text className="mb-2 text-lg font-semibold text-center text-[#17130b]">
                 Connection Error
               </Text>
-              <Text className="px-4 mb-6 text-sm text-center text-neutral-500">
+              <Text className="px-4 mb-6 text-sm text-center text-[#8b8375]">
                 {liveError.message}
               </Text>
               <TouchableOpacity
@@ -294,9 +294,9 @@ export default function Index() {
                 className="px-8 py-3 rounded-full bg-primary"
               >
                 {isLiveLoading ? (
-                  <ActivityIndicator color="white" />
+                  <ActivityIndicator color="#a4772f" />
                 ) : (
-                  <Text className="text-base font-semibold text-white">
+                  <Text className="text-base font-semibold text-[#17130b]">
                     Try Again
                   </Text>
                 )}
@@ -317,7 +317,7 @@ export default function Index() {
         {/* Sleep Timer Button */}
         <TouchableOpacity
           onPress={() => setShowSleepTimerMenu(!showSleepTimerMenu)}
-          className={`bg-neutral-800/90 backdrop-blur-sm px-4 py-3 rounded-full flex-row items-center gap-2 shadow-lg ${sleepTimerMinutes ? "border-2 border-primary/60" : ""
+          className={`bg-[#eae1d0] backdrop-blur-sm px-4 py-3 rounded-full flex-row items-center gap-2 shadow-lg ${sleepTimerMinutes ? "border-2 border-primary/60" : ""
             }`}
           accessibilityLabel="Sleep timer"
         >
@@ -345,7 +345,7 @@ export default function Index() {
             <MaterialIcons
               name={isLivePlaying ? "pause" : "play-arrow"}
               size={40}
-              color="white"
+              color="#a4772f"
             />
           )}
         </TouchableOpacity>

@@ -460,7 +460,7 @@ export default function AudiosScreen() {
                     borderBottomRightRadius: 8,
                   }}
                 >
-                  <View className="absolute inset-0 bg-black/40" />
+                  <View className="absolute inset-0 bg-black/10" />
                   <View
                     className="h-full bg-green-500"
                     style={{ width: `${progressPercent}%` }}
@@ -468,7 +468,7 @@ export default function AudiosScreen() {
                 </View>
               )}
               <View className="absolute bottom-1 right-1 bg-black/80 px-1.5 py-0.5 rounded">
-                <Text className="text-xs font-semibold text-white">
+                <Text className="text-xs font-semibold text-[#17130b]">
                   {formatDuration(item.duration)}
                 </Text>
               </View>
@@ -477,7 +477,7 @@ export default function AudiosScreen() {
             {/* Text Content */}
             <View className="flex-1 justify-center gap-1.5 pr-12">
               <Text
-                className={`text-base font-medium ${isCurrentlyPlaying ? "text-primary-light" : "text-white"}`}
+                className={`text-base font-medium ${isCurrentlyPlaying ? "text-primary-light" : "text-[#17130b]"}`}
                 numberOfLines={2}
               >
                 {item.title}
@@ -545,7 +545,7 @@ export default function AudiosScreen() {
   if (mode === null) return null;
 
   return (
-    <View className="flex-1 bg-[#0a0e1c]">
+    <View className="flex-1 bg-[#fcfaf5]">
       <StatusBar barStyle="light-content" />
 
       {/* Mode Dropdown Modal */}
@@ -556,23 +556,23 @@ export default function AudiosScreen() {
         onRequestClose={() => setShowModeMenu(false)}
       >
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
-          <View className="flex-1 bg-black/50">
+          <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[72px] right-4 bg-[#131b2e] rounded-xl overflow-hidden shadow-lg border border-neutral-800">
+              <View className="absolute top-[72px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
                 {MODES.map((m, index) => (
                   <TouchableOpacity
                     key={m.key}
                     onPress={() => switchMode(m.key)}
                     className={`px-4 py-3 flex-row items-center justify-between ${
                       index < MODES.length - 1
-                        ? "border-b border-neutral-800"
+                        ? "border-b border-black/10"
                         : ""
                     } ${mode === m.key ? "bg-primary/20" : ""}`}
                     style={{ minWidth: 140 }}
                   >
                     <Text
                       className={`font-medium ${
-                        mode === m.key ? "text-primary-light" : "text-white"
+                        mode === m.key ? "text-primary-light" : "text-[#17130b]"
                       }`}
                     >
                       {m.label}
@@ -595,7 +595,7 @@ export default function AudiosScreen() {
       {/* Animated Header */}
       <Animated.View
         style={[headerAnimatedStyle]}
-        className="absolute top-0 left-0 right-0 z-50 bg-[#0a0e1c]"
+        className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
         {/* Header with Logo, Search, and Mode Selector */}
         <View className="px-4 pb-3 pt-14">
@@ -605,14 +605,14 @@ export default function AudiosScreen() {
               style={{ width: 32, height: 32 }}
               contentFit="contain"
             />
-            <View className="flex-1 flex-row items-center bg-[#131b2e] rounded-xl px-3 gap-2">
+            <View className="flex-1 flex-row items-center bg-white rounded-xl px-3 gap-2">
               <MaterialIcons name="search" size={20} color="#525252" />
               <TextInput
                 value={searchQuery}
                 onChangeText={onSearchChange}
                 placeholder="Search audios..."
                 placeholderTextColor="#525252"
-                className="flex-1 py-3 text-sm text-white"
+                className="flex-1 py-3 text-sm text-[#17130b]"
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
@@ -631,7 +631,7 @@ export default function AudiosScreen() {
             <TouchableOpacity
               onPress={handleShuffle}
               className={`h-11 w-11 items-center justify-center rounded-xl ${
-                isShuffled ? "bg-primary/20" : "bg-[#131b2e]"
+                isShuffled ? "bg-primary/20" : "bg-white"
               }`}
               accessibilityLabel="Shuffle list"
             >
@@ -648,7 +648,7 @@ export default function AudiosScreen() {
               className="bg-primary px-4 py-2.5 rounded-xl flex-row items-center gap-2"
               accessibilityLabel="Select mode"
             >
-              <Text className="text-sm font-semibold text-white">
+              <Text className="text-sm font-semibold text-[#17130b]">
                 {getModeLabel(mode)}
               </Text>
               <MaterialIcons
@@ -656,7 +656,7 @@ export default function AudiosScreen() {
                   showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
                 }
                 size={20}
-                color="white"
+                color="#a4772f"
               />
             </TouchableOpacity>
           </View>
@@ -670,7 +670,7 @@ export default function AudiosScreen() {
           style={{ paddingTop: 80 }}
         >
           <ActivityIndicator size="large" color={colors.primary.light} />
-          <Text className="mt-3 text-neutral-400">Loading audios...</Text>
+          <Text className="mt-3 text-[#8b8375]">Loading audios...</Text>
         </View>
       ) : error ? (
         <View
@@ -678,12 +678,12 @@ export default function AudiosScreen() {
           style={{ paddingTop: 80 }}
         >
           <MaterialIcons name="error-outline" size={48} color="#ef4444" />
-          <Text className="mt-3 text-center text-neutral-400">{error}</Text>
+          <Text className="mt-3 text-center text-[#8b8375]">{error}</Text>
           <TouchableOpacity
             onPress={() => loadAudios()}
             className="px-6 py-3 mt-4 rounded-full bg-primary"
           >
-            <Text className="font-semibold text-white">Retry</Text>
+            <Text className="font-semibold text-[#17130b]">Retry</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -702,12 +702,12 @@ export default function AudiosScreen() {
                 <TouchableOpacity
                   onPress={() => setFilter("all")}
                   className={`rounded-full px-4 py-1.5 ${
-                    filter === "all" ? "bg-gold-500/20" : "bg-white/10"
+                    filter === "all" ? "bg-gold-500/20" : "bg-black/5"
                   }`}
                 >
                   <Text
                     className={`text-sm font-medium ${
-                      filter === "all" ? "text-gold-400" : "text-white/70"
+                      filter === "all" ? "text-gold-400" : "text-[#17130b]/70"
                     }`}
                   >
                     All
@@ -716,12 +716,12 @@ export default function AudiosScreen() {
                 <TouchableOpacity
                   onPress={() => setFilter("downloaded")}
                   className={`rounded-full px-4 py-1.5 ${
-                    filter === "downloaded" ? "bg-gold-500/20" : "bg-white/10"
+                    filter === "downloaded" ? "bg-gold-500/20" : "bg-black/5"
                   }`}
                 >
                   <Text
                     className={`text-sm font-medium ${
-                      filter === "downloaded" ? "text-gold-400" : "text-white/70"
+                      filter === "downloaded" ? "text-gold-400" : "text-[#17130b]/70"
                     }`}
                   >
                     Downloaded
@@ -732,7 +732,7 @@ export default function AudiosScreen() {
               {/* Recently Played */}
               {history.length > 0 && (
                 <View className="mb-4">
-                  <Text className="px-4 pb-2 text-sm font-semibold text-white/60 uppercase tracking-wider">
+                  <Text className="px-4 pb-2 text-sm font-semibold text-[#17130b]/60 uppercase tracking-wider">
                     Recently Played
                   </Text>
                   <FlatList
@@ -769,15 +769,15 @@ export default function AudiosScreen() {
                               contentFit="cover"
                             />
                             {isCurrent && (
-                              <View className="absolute inset-0 items-center justify-center bg-black/40 rounded-lg">
+                              <View className="absolute inset-0 items-center justify-center bg-black/10 rounded-lg">
                                 <MaterialIcons name="equalizer" size={22} color={colors.primary.light} />
                               </View>
                             )}
                           </View>
-                          <Text className="mt-1.5 text-xs font-medium text-white" numberOfLines={1}>
+                          <Text className="mt-1.5 text-xs font-medium text-[#17130b]" numberOfLines={1}>
                             {h.title}
                           </Text>
-                          <Text className="text-[10px] text-neutral-500">
+                          <Text className="text-[10px] text-[#8b8375]">
                             {formatPlayedAt(h.playedAt)}
                           </Text>
                         </TouchableOpacity>
@@ -792,7 +792,7 @@ export default function AudiosScreen() {
           ListEmptyComponent={
             <View className="items-center justify-center py-16">
               <MaterialIcons name="search-off" size={48} color="#525252" />
-              <Text className="mt-3 text-neutral-500">No audios found</Text>
+              <Text className="mt-3 text-[#8b8375]">No audios found</Text>
             </View>
           }
           contentContainerStyle={{
@@ -809,12 +809,12 @@ export default function AudiosScreen() {
       {showTooltip && (
         <View className="absolute left-0 right-0 px-6 bottom-32">
           <View className="flex-row items-center gap-3 p-4 shadow-lg bg-primary/95 rounded-xl">
-            <MaterialIcons name="info" size={24} color="white" />
+            <MaterialIcons name="info" size={24} color="#a4772f" />
             <View className="flex-1">
-              <Text className="text-sm font-semibold text-white">
+              <Text className="text-sm font-semibold text-[#17130b]">
                 Tip: Long press to download
               </Text>
-              <Text className="mt-1 text-xs text-white/80">
+              <Text className="mt-1 text-xs text-[#17130b]/80">
                 Press and hold any audio to reveal the download button
               </Text>
             </View>
@@ -824,7 +824,7 @@ export default function AudiosScreen() {
                 AsyncStorage.setItem(TOOLTIP_KEY, "true");
               }}
             >
-              <MaterialIcons name="close" size={20} color="white" />
+              <MaterialIcons name="close" size={20} color="#a4772f" />
             </TouchableOpacity>
           </View>
         </View>

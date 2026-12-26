@@ -25,7 +25,9 @@
     "backfill-audio-order": "node scripts/backfill-audio-order.js",
     "bundle-quran": "node scripts/bundle-quran.mjs",
     "extract-tafseer": "node scripts/extract-tafseer.mjs",
-    "build-db": "node scripts/build-quran-db.mjs"
+    "build-db": "node scripts/build-quran-db.mjs",
+    "export": "npx expo export --platform web",
+    "deploy": "eas deploy --production"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

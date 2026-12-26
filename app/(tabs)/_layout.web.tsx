@@ -6,8 +6,7 @@ import React, { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 
 const NAV_ITEMS = [
-  { href: "/read", label: "Read", icon: "auto-stories" as const },
-  { href: "/listen", label: "Listen", icon: "menu-book" as const },
+  { href: "/listen", label: "Listen", icon: "headphones" as const },
   { href: "/live", label: "Live", icon: "radio" as const },
 ];
 
@@ -37,30 +36,30 @@ export default function TabLayoutWeb() {
   return (
     <HeaderVisibilityProvider>
       <TabBarVisibilityProvider>
-        <View className="flex-1 bg-[#060913]">
-          <View className="absolute inset-0 bg-[rgb(6,9,19)]" />
+        <View className="flex-1 bg-[#fcfaf5]">
+          <View className="absolute inset-0 bg-[#fcfaf5]" />
           <View className="absolute -left-24 top-[-80px] h-[360px] w-[360px] rounded-full bg-gold-400/10" />
           <View className="absolute right-[-120px] top-[10%] h-[460px] w-[460px] rounded-full bg-amber-400/5" />
           <View className="absolute bottom-[-140px] left-[20%] h-[400px] w-[400px] rounded-full bg-gold-500/10" />
 
           <View className="flex-1 flex-row px-6 py-6">
             <View
-              className={`mr-6 overflow-hidden rounded-[28px] border border-white/10 bg-[#0d1424]/92 ${
+                className={`mr-6 overflow-hidden rounded-[28px] border border-black/10 bg-white/90 ${
                 isSidebarCollapsed ? "w-[96px]" : "w-[280px]"
               }`}
             >
               <View
-                className={`border-b border-white/10 pb-6 pt-7 ${
+                className={`border-b border-black/10 pb-6 pt-7 ${
                   isSidebarCollapsed ? "px-3" : "px-6"
                 }`}
               >
                 <View className="mb-4 flex-row items-center justify-between">
                   <View className="h-12 w-12 items-center justify-center rounded-2xl bg-gold-500/15">
-                    <MaterialIcons name="auto-stories" size={26} color="#e0bd5e" />
+                    <MaterialIcons name="headphones" size={26} color="#a4772f" />
                   </View>
                   <Pressable
                     onPress={toggleSidebar}
-                    className="h-10 w-10 items-center justify-center rounded-xl bg-white/5"
+                     className="h-10 w-10 items-center justify-center rounded-xl bg-black/5"
                   >
                     <MaterialIcons
                       name={
@@ -69,12 +68,12 @@ export default function TabLayoutWeb() {
                           : "keyboard-double-arrow-left"
                       }
                       size={20}
-                      color="#d4d4d4"
+                       color="#665f52"
                     />
                   </Pressable>
                 </View>
                 {!isSidebarCollapsed && (
-                  <Text className="text-2xl font-bold text-white">Live Quran</Text>
+                  <Text className="text-2xl font-bold text-[#17130b]">Quran Audio</Text>
                 )}
               </View>
 
@@ -99,19 +98,19 @@ export default function TabLayoutWeb() {
                       <View
                         className={`items-center justify-center rounded-xl ${
                           isSidebarCollapsed ? "h-12 w-12" : "mr-4 h-11 w-11"
-                        } ${isActive ? "bg-gold-400/15" : "bg-white/5"}`}
+                         } ${isActive ? "bg-gold-400/15" : "bg-black/5"}`}
                       >
                         <MaterialIcons
                           name={item.icon}
                           size={22}
-                          color={isActive ? "#f1dc9c" : "#737373"}
+                           color={isActive ? "#a4772f" : "#8b8375"}
                         />
                       </View>
                       {!isSidebarCollapsed && (
                         <View className="flex-1">
                           <Text
                             className={`text-base font-semibold ${
-                              isActive ? "text-white" : "text-neutral-300"
+                             isActive ? "text-[#17130b]" : "text-[#665f52]"
                             }`}
                           >
                             {item.label}
@@ -124,7 +123,7 @@ export default function TabLayoutWeb() {
               </View>
             </View>
 
-            <View className="flex-1 overflow-hidden rounded-[32px] border border-white/10 bg-[#0a0e1c]/80">
+             <View className="flex-1 overflow-hidden rounded-[32px] border border-black/10 bg-white/70">
               <View style={{ flex: 1 }}>
                 <Slot />
               </View>
