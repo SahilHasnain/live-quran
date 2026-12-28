@@ -32,7 +32,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert } from "react-native";
+import { Alert, Platform } from "react-native";
 
 function isAlreadyInitializedError(error: unknown): boolean {
   return (
@@ -221,6 +221,11 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         capabilities: [Capability.Play, Capability.Pause],
         compactCapabilities: [Capability.Play, Capability.Pause],
         notificationCapabilities: [Capability.Play, Capability.Pause],
+        // TrackPlayer resolves icon.uri directly via Android drawable resource
+        // lookup, so point it at R.drawable.ic_status_bar (same icon as the status bar).
+        ...(Platform.OS === "android"
+          ? { icon: { uri: "ic_status_bar" } as unknown as number }
+          : {}),
       });
 
       console.log("[TrackPlayer] Setup complete");
