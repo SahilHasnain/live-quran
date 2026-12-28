@@ -12,7 +12,7 @@ import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
@@ -37,14 +37,19 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 
-const MODES: { key: AudioMode; label: string }[] = [
+type ModeFilter = "all" | AudioMode;
+
+const MODE_FILTERS: { key: ModeFilter; label: string }[] = [
+  { key: "all", label: "All" },
   { key: "tilawat", label: "Tilawat" },
   { key: "translation", label: "Translation" },
   { key: "tafseer", label: "Tafseer" },
 ];
-const MODE_KEY = "@mode_downloads";
 
-// Swipeable card component
+function getModeLabel(mode: ModeFilter): string {
+  return MODE_FILTERS.find((item) => item.key === mode)?.label ?? "All";
+}
+
 function SwipeableDownloadCard({
   item,
   onPress,
@@ -63,7 +68,6 @@ function SwipeableDownloadCard({
   const opacity = useSharedValue(1);
 
   const handleDelete = useCallback(() => {
-    // Animate out and delete
     translateX.value = withTiming(-500, { duration: 300 });
     opacity.value = withTiming(0, { duration: 300 });
     itemHeight.value = withTiming(0, { duration: 300 }, (finished) => {
@@ -77,21 +81,13 @@ function SwipeableDownloadCard({
   const panGesture = Gesture.Pan()
     .activeOffsetX([-10, 10])
     .onUpdate((event) => {
-      // Only allow left swipe (negative translation)
       if (event.translationX < 0) {
         translateX.value = Math.max(event.translationX, -80);
       }
     })
     .onEnd((event) => {
       const shouldRevealDelete = event.translationX < -40;
-
-      if (shouldRevealDelete) {
-        // Snap to reveal delete icon
-        translateX.value = withSpring(-80);
-      } else {
-        // Snap back
-        translateX.value = withSpring(0);
-      }
+      translateX.value = withSpring(shouldRevealDelete ? -80 : 0);
     });
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -104,9 +100,12 @@ function SwipeableDownloadCard({
     opacity: translateX.value < -20 ? 1 : 0,
   }));
 
+  const thumbnailSource = item.thumbnail
+    ? { uri: item.thumbnail }
+    : require("@/assets/images/icon.png");
+
   return (
-    <View className="relative mb-3">
-      {/* Delete icon */}
+    <View className="relative mb-2">
       <Animated.View
         style={deleteButtonStyle}
         className="absolute top-0 bottom-0 z-10 justify-center right-6"
@@ -115,16 +114,15 @@ function SwipeableDownloadCard({
           onPress={handleDelete}
           className="p-2"
           hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+          accessibilityLabel={`Delete ${item.title}`}
         >
           <MaterialIcons name="delete" size={24} color="#ef4444" />
         </Pressable>
       </Animated.View>
 
-      {/* Swipeable card */}
       <GestureDetector gesture={panGesture}>
-        <Animated.View style={animatedStyle}>
+        <Animated.View style={animatedStyle} className="bg-[#fcfaf5]">
           <View className="flex-row items-start gap-4">
-            {/* Thumbnail */}
             <TouchableOpacity
               onPress={onPress}
               activeOpacity={0.7}
@@ -133,9 +131,7 @@ function SwipeableDownloadCard({
             >
               <View>
                 <Image
-                  source={{
-                    uri: item.thumbnail || require("@/assets/images/icon.png"),
-                  }}
+                  source={thumbnailSource}
                   style={{ width: 160, height: 90, borderRadius: 8 }}
                   contentFit="cover"
                   transition={200}
@@ -164,7 +160,7 @@ function SwipeableDownloadCard({
                       borderBottomRightRadius: 8,
                     }}
                   >
-                    <View className="absolute inset-0 bg-black/40" />
+                    <View className="absolute inset-0 bg-black/10" />
                     <View
                       className="h-full bg-green-500"
                       style={{ width: `${progressPercent}%` }}
@@ -179,16 +175,17 @@ function SwipeableDownloadCard({
               </View>
             </TouchableOpacity>
 
-            {/* Text Content */}
             <TouchableOpacity
               onPress={onPress}
               activeOpacity={0.7}
-              className="flex-1 gap-1.5"
+              className="flex-1 gap-1.5 pr-2"
               accessibilityLabel={`Play ${item.title}`}
               accessibilityRole="button"
             >
               <Text
-                className={`text-base font-medium ${isCurrentlyPlaying ? "text-primary-light" : "text-white"}`}
+                className={`text-base font-medium ${
+                  isCurrentlyPlaying ? "text-gold-600" : "text-[#17130b]"
+                }`}
                 numberOfLines={2}
               >
                 {item.title}
@@ -197,10 +194,11 @@ function SwipeableDownloadCard({
                 <MaterialIcons
                   name="check-circle"
                   size={14}
-                  color={colors.primary.light}
+                  color={colors.primary.dark}
                 />
-                <Text className="text-xs font-medium text-primary-light">
-                  Saved
+                <Text className="text-xs font-medium text-gold-600">Saved</Text>
+                <Text className="text-xs text-[#8b8375]">
+                  · {getModeLabel(item.mode)}
                 </Text>
               </View>
             </TouchableOpacity>
@@ -212,18 +210,17 @@ function SwipeableDownloadCard({
 }
 
 export default function DownloadsScreen() {
-  const { playTrack, currentTrack, isPlaying, play, pause } = useTrackPlayer();
+  const { playTrack, currentTrack, isBrowsePlaying, play, pauseBrowse } =
+    useTrackPlayer();
   const {
     handleScroll: handleHeaderScroll,
     translateY: headerTranslateY,
     showHeader,
   } = useHeaderVisibility();
-  const { handleScroll: handleTabBarScroll } = useTabBarVisibility();
-  const [mode, setMode] = useState<AudioMode | null>(null);
+  const { handleScroll: handleTabBarScroll, showTabBar } =
+    useTabBarVisibility();
+  const [mode, setMode] = useState<ModeFilter>("all");
   const [downloads, setDownloads] = useState<DownloadedAudio[]>([]);
-  const [filteredDownloads, setFilteredDownloads] = useState<DownloadedAudio[]>(
-    [],
-  );
   const [searchQuery, setSearchQuery] = useState("");
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -231,28 +228,29 @@ export default function DownloadsScreen() {
     {},
   );
 
-  // Load persisted mode on mount
-  useEffect(() => {
-    AsyncStorage.getItem(MODE_KEY).then((saved) => {
-      setMode((saved as AudioMode) || "tilawat");
-    });
+  const loadDownloads = useCallback(async () => {
+    await downloadManager.initialize();
+    setDownloads(downloadManager.getAllDownloads());
+    setLoading(false);
   }, []);
 
-  // Load downloads
-  const loadDownloads = useCallback(() => {
-    setLoading(true);
-    const allDownloads = downloadManager.getAllDownloads();
-    setDownloads(allDownloads);
+  useFocusEffect(
+    useCallback(() => {
+      showHeader();
+      showTabBar();
+      void loadDownloads();
+    }, [showHeader, showTabBar, loadDownloads]),
+  );
 
-    // Filter by mode
-    const filtered = allDownloads.filter((d) => d.mode === (mode ?? "tilawat"));
-    setFilteredDownloads(filtered);
-    setLoading(false);
-  }, [mode]);
+  const filteredDownloads = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
 
-  useEffect(() => {
-    loadDownloads();
-  }, [loadDownloads]);
+    return downloads.filter(
+      (d) =>
+        (mode === "all" || d.mode === mode) &&
+        (query.length === 0 || d.title.toLowerCase().includes(query)),
+    );
+  }, [downloads, mode, searchQuery]);
 
   useEffect(() => {
     if (filteredDownloads.length === 0) {
@@ -284,53 +282,25 @@ export default function DownloadsScreen() {
     });
   }, [filteredDownloads]);
 
-  useFocusEffect(
-    useCallback(() => {
-      showHeader();
-      loadDownloads();
-    }, [showHeader, loadDownloads]),
-  );
-
-  // Filter downloads by search query
-  useEffect(() => {
-    if (searchQuery.trim() === "") {
-      const filtered = downloads.filter((d) => d.mode === mode);
-      setFilteredDownloads(filtered);
-    } else {
-      const query = searchQuery.toLowerCase();
-      const filtered = downloads.filter(
-        (d) => d.mode === mode && d.title.toLowerCase().includes(query),
-      );
-      setFilteredDownloads(filtered);
-    }
-  }, [searchQuery, downloads, mode]);
-
-  const switchMode = (newMode: AudioMode) => {
+  const switchMode = (newMode: ModeFilter) => {
     if (newMode === mode) return;
     setMode(newMode);
-    AsyncStorage.setItem(MODE_KEY, newMode);
     setSearchQuery("");
     setShowModeMenu(false);
   };
 
-  const clearSearch = () => {
-    setSearchQuery("");
-  };
-
   const handlePlay = (item: DownloadedAudio) => {
-    // If this track is currently playing, toggle pause/play
-    if (currentTrack?.id === item.id && isPlaying) {
-      pause();
-    } else if (currentTrack?.id === item.id && !isPlaying) {
-      play();
+    if (currentTrack?.id === item.id && isBrowsePlaying) {
+      void pauseBrowse();
+    } else if (currentTrack?.id === item.id && !isBrowsePlaying) {
+      void play();
     } else {
-      // Play downloaded track (use local URI)
-      playTrack(
+      void playTrack(
         {
           id: item.id,
           title: item.title,
           duration: item.duration,
-          fileId: item.localUri, // Use local file path
+          fileId: item.localUri,
           thumbnail: item.thumbnail || null,
           youtubeId: "",
           uploader: null,
@@ -340,12 +310,12 @@ export default function DownloadsScreen() {
     }
   };
 
-  const handleDelete = async (item: DownloadedAudio) => {
+  const handleDelete = useCallback(async (item: DownloadedAudio) => {
     const success = await downloadManager.deleteDownload(item.id);
     if (success) {
-      loadDownloads();
+      setDownloads(downloadManager.getAllDownloads());
     }
-  };
+  }, []);
 
   const handleScroll = (event: any) => {
     handleHeaderScroll(event);
@@ -356,24 +326,20 @@ export default function DownloadsScreen() {
     transform: [{ translateY: headerTranslateY.value }],
   }));
 
-  const getModeLabel = (m: AudioMode) => {
-    return MODES.find((mode) => mode.key === m)?.label || "Tilawat";
-  };
-
-  const miniPlayerPadding = currentTrack ? 132 : 32;
-
-  if (mode === null) return null;
+  const miniPlayerPadding = currentTrack ? 170 : 100;
 
   const renderItem = ({ item }: { item: DownloadedAudio }) => {
-    const isCurrentlyPlaying = currentTrack?.id === item.id && isPlaying;
+    const isCurrentlyPlaying = currentTrack?.id === item.id && isBrowsePlaying;
     const progressPercent = audioProgress[item.id] ?? 0;
 
     return (
-      <View className="px-4 py-2">
+      <View className="px-4 pt-2">
         <SwipeableDownloadCard
           item={item}
           onPress={() => handlePlay(item)}
-          onDelete={() => handleDelete(item)}
+          onDelete={() => {
+            void handleDelete(item);
+          }}
           isCurrentlyPlaying={isCurrentlyPlaying}
           progressPercent={progressPercent}
         />
@@ -383,10 +349,9 @@ export default function DownloadsScreen() {
 
   return (
     <GestureHandlerRootView style={{ flex: 1 }}>
-      <View className="flex-1 bg-[#0a0e1c]">
-        <StatusBar barStyle="light-content" />
+      <View className="flex-1 bg-[#fcfaf5]">
+        <StatusBar barStyle="dark-content" />
 
-        {/* Mode Dropdown Modal */}
         <Modal
           visible={showModeMenu}
           transparent
@@ -394,23 +359,23 @@ export default function DownloadsScreen() {
           onRequestClose={() => setShowModeMenu(false)}
         >
           <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
-            <View className="flex-1 bg-black/50">
+            <View className="flex-1 bg-black/10">
               <TouchableWithoutFeedback>
-                <View className="absolute top-[72px] right-4 bg-[#131b2e] rounded-xl overflow-hidden shadow-lg border border-neutral-800">
-                  {MODES.map((m, index) => (
+                <View className="absolute top-[156px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
+                  {MODE_FILTERS.map((m, index) => (
                     <TouchableOpacity
                       key={m.key}
                       onPress={() => switchMode(m.key)}
                       className={`px-4 py-3 flex-row items-center justify-between ${
-                        index < MODES.length - 1
-                          ? "border-b border-neutral-800"
+                        index < MODE_FILTERS.length - 1
+                          ? "border-b border-black/10"
                           : ""
                       } ${mode === m.key ? "bg-primary/20" : ""}`}
                       style={{ minWidth: 140 }}
                     >
                       <Text
                         className={`font-medium ${
-                          mode === m.key ? "text-primary-light" : "text-white"
+                          mode === m.key ? "text-gold-600" : "text-[#17130b]"
                         }`}
                       >
                         {m.label}
@@ -419,7 +384,7 @@ export default function DownloadsScreen() {
                         <MaterialIcons
                           name="check"
                           size={18}
-                          color={colors.primary.light}
+                          color={colors.primary.dark}
                         />
                       )}
                     </TouchableOpacity>
@@ -430,27 +395,20 @@ export default function DownloadsScreen() {
           </TouchableWithoutFeedback>
         </Modal>
 
-        {/* Animated Header */}
         <Animated.View
           style={[headerAnimatedStyle]}
-          className="absolute top-0 left-0 right-0 z-50 bg-[#0a0e1c]"
+          className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
         >
-          {/* Header with Logo, Search, and Mode Selector */}
           <View className="px-4 pb-3 pt-14">
             <View className="flex-row items-center gap-3">
-              <Image
-                source={require("@/assets/images/icon.png")}
-                style={{ width: 32, height: 32 }}
-                contentFit="contain"
-              />
-              <View className="flex-1 flex-row items-center bg-[#131b2e] rounded-xl px-3 gap-2">
-                <MaterialIcons name="search" size={20} color="#525252" />
+              <View className="flex-1 flex-row items-center bg-white border border-black/10 rounded-xl px-3 gap-2">
+                <MaterialIcons name="search" size={20} color="#8b8375" />
                 <TextInput
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                   placeholder="Search downloads..."
-                  placeholderTextColor="#525252"
-                  className="flex-1 py-3 text-sm text-white"
+                  placeholderTextColor="#8b8375"
+                  className="flex-1 py-3 text-sm text-[#17130b]"
                   autoCapitalize="none"
                   autoCorrect={false}
                   returnKeyType="search"
@@ -458,18 +416,17 @@ export default function DownloadsScreen() {
                 />
                 {searchQuery.length > 0 && (
                   <TouchableOpacity
-                    onPress={clearSearch}
+                    onPress={() => setSearchQuery("")}
                     accessibilityLabel="Clear search"
                   >
-                    <MaterialIcons name="close" size={18} color="#525252" />
+                    <MaterialIcons name="close" size={18} color="#8b8375" />
                   </TouchableOpacity>
                 )}
               </View>
 
-              {/* Mode Selector Button */}
               <TouchableOpacity
                 onPress={() => setShowModeMenu(!showModeMenu)}
-                className="bg-primary px-4 py-2.5 rounded-xl flex-row items-center gap-2"
+                className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
                 accessibilityLabel="Select mode"
               >
                 <Text className="text-sm font-semibold text-white">
@@ -480,28 +437,26 @@ export default function DownloadsScreen() {
                     showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
                   }
                   size={20}
-                  color="white"
+                  color="#ffffff"
                 />
               </TouchableOpacity>
             </View>
 
-            {/* Title */}
             <View className="px-1 mt-3">
-              <Text className="text-lg font-semibold text-white">
+              <Text className="text-lg font-semibold text-[#17130b]">
                 Your Downloads
               </Text>
             </View>
           </View>
         </Animated.View>
 
-        {/* Content */}
         {loading ? (
           <View
             className="items-center justify-center flex-1"
             style={{ paddingTop: 120 }}
           >
-            <ActivityIndicator size="large" color={colors.primary.light} />
-            <Text className="mt-3 text-neutral-400">Loading downloads...</Text>
+            <ActivityIndicator size="large" color={colors.primary.dark} />
+            <Text className="mt-3 text-[#8b8375]">Loading downloads...</Text>
           </View>
         ) : (
           <Animated.FlatList
@@ -512,17 +467,17 @@ export default function DownloadsScreen() {
             scrollEventThrottle={16}
             ListEmptyComponent={
               <View className="items-center justify-center py-16">
-                <MaterialIcons name="download-done" size={64} color="#525252" />
-                <Text className="mt-4 text-lg font-medium text-neutral-500">
+                <MaterialIcons name="download-done" size={64} color="#8b8375" />
+                <Text className="mt-4 text-lg font-medium text-[#665f52]">
                   No downloads yet
                 </Text>
-                <Text className="px-8 mt-2 text-center text-neutral-600">
+                <Text className="px-8 mt-2 text-center text-[#8b8375]">
                   Download audios from the Browse tab to listen offline
                 </Text>
               </View>
             }
             contentContainerStyle={{
-              paddingTop: 130,
+              paddingTop: 160,
               paddingBottom: miniPlayerPadding,
             }}
             showsVerticalScrollIndicator={false}

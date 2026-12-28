@@ -1,7 +1,6 @@
 import { colors } from "@/constants/theme";
 import { QuranMode, useTrackPlayer } from "@/contexts/TrackPlayerContext";
-import { MaterialIcons } from "@expo/vector-icons";
-import { Image } from "expo-image";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import React, { useState } from "react";
 import {
   ActivityIndicator,
@@ -51,11 +50,14 @@ export default function LiveWebScreen() {
             </Text>
           </View>
 
-          <View className="rounded-full border border-gold-400/20 bg-gold-500/10 px-5 py-3">
-            <Text className="text-sm font-semibold uppercase tracking-[1.8px] text-gold-200">
-              {isLivePlaying ? "On Air" : "Standby"}
-            </Text>
-          </View>
+          {isLivePlaying && (
+            <View className="flex-row items-center gap-2.5 rounded-full border border-primary bg-primary px-5 py-3">
+              <View className="h-2.5 w-2.5 rounded-full bg-[#17130b]" />
+              <Text className="text-sm font-semibold tracking-[1.8px] text-[#17130b]">
+                Live
+              </Text>
+            </View>
+          )}
         </View>
 
         <View className="flex-row gap-8">
@@ -72,34 +74,58 @@ export default function LiveWebScreen() {
                     </Text>
                   </View>
 
-                  <Image
-                    source={require("@/assets/images/headphone-v1.png")}
-                    style={{ width: 112, height: 112 }}
-                    contentFit="contain"
-                    transition={200}
-                  />
+                  <View className="h-24 w-24 items-center justify-center rounded-3xl border border-gold-500/25 bg-gold-500/15">
+                    <Ionicons
+                      name="radio"
+                      size={48}
+                      color={colors.primary.dark}
+                    />
+                  </View>
                 </View>
 
                 {liveError ? (
                   <View className="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
                     <View className="flex-row items-center">
                       <View className="mr-4 h-12 w-12 items-center justify-center rounded-full bg-red-500/15">
-                        <MaterialIcons name="warning" size={26} color="#f87171" />
+                        <MaterialIcons
+                          name="error-outline"
+                          size={26}
+                          color={colors.status.error}
+                        />
                       </View>
                       <View className="flex-1">
                         <Text className="text-lg font-semibold text-[#17130b]">
                           Live stream unavailable
                         </Text>
-                        <Text className="mt-1 text-sm text-red-700/70">
+                        <Text className="mt-1 text-sm text-red-700">
                           {liveError.message}
                         </Text>
                       </View>
                     </View>
                   </View>
                 ) : (
-                  <View className="rounded-[28px] border border-black/10 bg-[#f4efe4] p-6">
+                  <TouchableOpacity
+                    onPress={() => {
+                      void (isLivePlaying ? pauseLive() : playLive());
+                    }}
+                    disabled={isLiveLoading}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                    accessibilityLabel={
+                      isLivePlaying ? "Pause live" : "Play live"
+                    }
+                    className="rounded-[28px] border border-black/10 bg-[#f4efe4] p-6"
+                  >
                     <View className="mb-8 flex-row items-center">
-                      <View className="mr-4 h-3 w-3 rounded-full bg-gold-400" />
+                      <View
+                        className={`mr-4 h-3 w-3 rounded-full ${
+                          isLivePlaying
+                            ? "bg-[#dc2626]"
+                            : isLiveBuffering
+                              ? "bg-gold-500"
+                              : "bg-[#8b8375]"
+                        }`}
+                      />
                       <Text className="text-sm font-medium text-[#665f52]">
                         {isLivePlaying
                           ? "Streaming now"
@@ -110,29 +136,27 @@ export default function LiveWebScreen() {
                     </View>
 
                     <View className="flex-row items-center justify-between">
-                      <TouchableOpacity
-                        onPress={isLivePlaying ? pauseLive : playLive}
-                        disabled={isLiveLoading}
-                        className="h-20 w-20 items-center justify-center rounded-full bg-gold-500"
-                      >
+                      <View className="h-20 w-20 items-center justify-center rounded-full bg-gold-500">
                         {isLiveLoading ? (
-                          <ActivityIndicator size="small" color="#a4772f" />
+                          <ActivityIndicator size="small" color="#17130b" />
                         ) : (
                           <MaterialIcons
                             name={isLivePlaying ? "pause" : "play-arrow"}
                             size={42}
-                            color="#a4772f"
+                            color="#17130b"
                           />
                         )}
-                      </TouchableOpacity>
+                      </View>
 
                       <View className="ml-6 flex-1">
                         <Text className="text-2xl font-semibold text-[#17130b]">
-                          {isLivePlaying ? "Listening live" : "Press play to start"}
+                          {isLivePlaying
+                            ? "Listening live"
+                            : "Tap to start listening"}
                         </Text>
                       </View>
                     </View>
-                  </View>
+                  </TouchableOpacity>
                 )}
               </View>
             </View>
@@ -159,16 +183,16 @@ export default function LiveWebScreen() {
                     <View className="flex-1 pr-4">
                       <Text
                         className={`text-xl font-semibold ${
-                          isActive ? "text-[#17130b]" : "text-neutral-200"
+                          isActive ? "text-gold-700" : "text-[#17130b]"
                         }`}
                       >
                         {mode.label}
                       </Text>
                     </View>
-                    <MaterialIcons
-                      name={isActive || isHovered ? "radio" : "radio-button-unchecked"}
-                      size={22}
-                      color={isActive ? colors.primary.light : "#737373"}
+                    <Ionicons
+                      name={isActive || isHovered ? "radio" : "radio-outline"}
+                      size={24}
+                      color={isActive ? colors.primary.dark : "#8b8375"}
                     />
                   </View>
                 </TouchableOpacity>

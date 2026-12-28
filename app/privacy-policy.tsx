@@ -27,7 +27,7 @@ export default function PrivacyPolicy() {
                     color: "#6B7280",
                     marginBottom: "32px"
                 }}>
-                    Last updated: {new Date().toLocaleDateString()}
+                    Last updated: December 28, 2026
                 </p>
 
                 <div style={{ display: "flex", flexDirection: "column", gap: "32px" }}>
@@ -45,7 +45,7 @@ export default function PrivacyPolicy() {
                             color: "#374151",
                             lineHeight: "1.75"
                         }}>
-                            Welcome to Live Quran. We respect your privacy and are committed to
+                            Welcome to Quran Audio. We respect your privacy and are committed to
                             protecting your personal data. This privacy policy explains how we
                             handle your information when you use our mobile application.
                         </p>
@@ -66,7 +66,7 @@ export default function PrivacyPolicy() {
                             lineHeight: "1.75",
                             marginBottom: "8px"
                         }}>
-                            Live Quran is designed with privacy in mind. We collect minimal
+                            Quran Audio is designed with privacy in mind. We collect minimal
                             information:
                         </p>
                         <ul style={{
@@ -187,7 +187,7 @@ export default function PrivacyPolicy() {
                             color: "#111827",
                             marginBottom: "12px"
                         }}>
-                            7. Children's Privacy
+                            7. Children&apos;s Privacy
                         </h2>
                         <p style={{
                             fontSize: "16px",
@@ -245,7 +245,7 @@ export default function PrivacyPolicy() {
                         }}>
                             We may update this privacy policy from time to time. We will notify
                             you of any changes by posting the new privacy policy in the app and
-                            updating the "Last updated" date.
+                            updating &quot;Last updated&quot; date.
                         </p>
                     </section>
 
@@ -287,7 +287,7 @@ export default function PrivacyPolicy() {
                         fontSize: "14px",
                         color: "#6B7280"
                     }}>
-                        © {new Date().getFullYear()} Live Quran. All rights reserved.
+                        © {new Date().getFullYear()} Quran Audio. All rights reserved.
                     </p>
                 </div>
             </div>

@@ -4,14 +4,18 @@
  * Supports multiple modes: Tafseer, Tilawat, and Translation (all live streaming)
  */
 
-import { getAudioFileUrl } from "@/services/appwrite";
+import {
+  getAudioFallbackUrl,
+  getAudioFileUrl,
+  isGithubAssetUrl,
+} from "@/services/appwrite";
 import { historyManager } from "@/services/historyManager";
 import {
   getPersistedLiveMode,
   LIVE_MODE_KEY,
   loadLiveStreamTrack,
   reconnectLiveStream,
-  type QuranMode
+  type QuranMode,
 } from "@/services/liveStream";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TrackPlayer, {
@@ -114,8 +118,12 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const setupPromiseRef = useRef<Promise<void> | null>(null);
 
   // Sleep timer state
-  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(null);
-  const [sleepTimerRemaining, setSleepTimerRemaining] = useState<number | null>(null);
+  const [sleepTimerMinutes, setSleepTimerMinutes] = useState<number | null>(
+    null,
+  );
+  const [sleepTimerRemaining, setSleepTimerRemaining] = useState<number | null>(
+    null,
+  );
   const sleepTimerRef = useRef<NodeJS.Timeout | null>(null);
   const sleepTimerIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const sleepTimerEndTimeRef = useRef<number | null>(null);
@@ -395,119 +403,140 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   // Sleep timer functions
-  const setSleepTimer = useCallback((minutes: number | null) => {
-    // Clear existing timer
-    if (sleepTimerRef.current) {
-      clearTimeout(sleepTimerRef.current);
-      sleepTimerRef.current = null;
-    }
-    if (sleepTimerIntervalRef.current) {
-      clearInterval(sleepTimerIntervalRef.current);
-      sleepTimerIntervalRef.current = null;
-    }
-
-    if (minutes === null || minutes <= 0) {
-      setSleepTimerMinutes(null);
-      setSleepTimerRemaining(null);
-      sleepTimerEndTimeRef.current = null;
-      sleepTimerPausedAtRef.current = null;
-      return;
-    }
-
-    const endTime = Date.now() + minutes * 60 * 1000;
-    sleepTimerEndTimeRef.current = endTime;
-    sleepTimerPausedAtRef.current = null;
-    setSleepTimerMinutes(minutes);
-    setSleepTimerRemaining(minutes * 60);
-
-    // Auto-start playback if paused (only for live mode)
-    if (!isLivePlaying && currentTrack === null) {
-      console.log("[TrackPlayer] Sleep timer set while paused - auto-starting live playback");
-      playLive();
-    }
-
-    // Update remaining time every second
-    sleepTimerIntervalRef.current = setInterval(() => {
-      if (sleepTimerPausedAtRef.current !== null) {
-        // Timer is paused, don't update
-        return;
+  const setSleepTimer = useCallback(
+    (minutes: number | null) => {
+      // Clear existing timer
+      if (sleepTimerRef.current) {
+        clearTimeout(sleepTimerRef.current);
+        sleepTimerRef.current = null;
+      }
+      if (sleepTimerIntervalRef.current) {
+        clearInterval(sleepTimerIntervalRef.current);
+        sleepTimerIntervalRef.current = null;
       }
 
-      const remaining = Math.max(0, Math.ceil((sleepTimerEndTimeRef.current! - Date.now()) / 1000));
-      setSleepTimerRemaining(remaining);
-
-      if (remaining <= 0) {
-        if (sleepTimerIntervalRef.current) {
-          clearInterval(sleepTimerIntervalRef.current);
-          sleepTimerIntervalRef.current = null;
-        }
-      }
-    }, 1000);
-
-    // Set timeout to pause playback and show alert
-    sleepTimerRef.current = setTimeout(async () => {
-      console.log("[TrackPlayer] Sleep timer expired, pausing playback");
-      try {
-        // Only pause if still in live mode (no on-demand track playing)
-        if (currentTrack !== null) {
-          console.log("[TrackPlayer] Sleep timer skipped - on-demand track is playing");
-          setSleepTimerMinutes(null);
-          setSleepTimerRemaining(null);
-          sleepTimerEndTimeRef.current = null;
-          sleepTimerPausedAtRef.current = null;
-          if (sleepTimerIntervalRef.current) {
-            clearInterval(sleepTimerIntervalRef.current);
-            sleepTimerIntervalRef.current = null;
-          }
-          return;
-        }
-
-        await TrackPlayer.pause();
+      if (minutes === null || minutes <= 0) {
         setSleepTimerMinutes(null);
         setSleepTimerRemaining(null);
         sleepTimerEndTimeRef.current = null;
         sleepTimerPausedAtRef.current = null;
-        if (sleepTimerIntervalRef.current) {
-          clearInterval(sleepTimerIntervalRef.current);
-          sleepTimerIntervalRef.current = null;
+        return;
+      }
+
+      const endTime = Date.now() + minutes * 60 * 1000;
+      sleepTimerEndTimeRef.current = endTime;
+      sleepTimerPausedAtRef.current = null;
+      setSleepTimerMinutes(minutes);
+      setSleepTimerRemaining(minutes * 60);
+
+      // Auto-start playback if paused (only for live mode)
+      if (!isLivePlaying && currentTrack === null) {
+        console.log(
+          "[TrackPlayer] Sleep timer set while paused - auto-starting live playback",
+        );
+        playLive();
+      }
+
+      // Update remaining time every second
+      sleepTimerIntervalRef.current = setInterval(() => {
+        if (sleepTimerPausedAtRef.current !== null) {
+          // Timer is paused, don't update
+          return;
         }
 
-        // Show alert to continue playback
-        Alert.alert(
-          "Sleep Timer Ended",
-          "Would you like to continue listening?",
-          [
-            {
-              text: "Stop",
-              style: "cancel",
-              onPress: () => {
-                console.log("[TrackPlayer] User chose to stop playback");
-              },
-            },
-            {
-              text: "Continue",
-              onPress: async () => {
-                console.log("[TrackPlayer] User chose to continue playback");
-                try {
-                  await TrackPlayer.play();
-                } catch (err) {
-                  console.error("[TrackPlayer] Error resuming playback:", err);
-                }
-              },
-            },
-          ],
-          { cancelable: false }
+        const remaining = Math.max(
+          0,
+          Math.ceil((sleepTimerEndTimeRef.current! - Date.now()) / 1000),
         );
-      } catch (err) {
-        console.error("[TrackPlayer] Sleep timer pause error:", err);
-      }
-    }, minutes * 60 * 1000);
+        setSleepTimerRemaining(remaining);
 
-    console.log(`[TrackPlayer] Sleep timer set for ${minutes} minutes`);
-  }, [currentTrack, isLivePlaying, playLive]);
+        if (remaining <= 0) {
+          if (sleepTimerIntervalRef.current) {
+            clearInterval(sleepTimerIntervalRef.current);
+            sleepTimerIntervalRef.current = null;
+          }
+        }
+      }, 1000);
+
+      // Set timeout to pause playback and show alert
+      sleepTimerRef.current = setTimeout(
+        async () => {
+          console.log("[TrackPlayer] Sleep timer expired, pausing playback");
+          try {
+            // Only pause if still in live mode (no on-demand track playing)
+            if (currentTrack !== null) {
+              console.log(
+                "[TrackPlayer] Sleep timer skipped - on-demand track is playing",
+              );
+              setSleepTimerMinutes(null);
+              setSleepTimerRemaining(null);
+              sleepTimerEndTimeRef.current = null;
+              sleepTimerPausedAtRef.current = null;
+              if (sleepTimerIntervalRef.current) {
+                clearInterval(sleepTimerIntervalRef.current);
+                sleepTimerIntervalRef.current = null;
+              }
+              return;
+            }
+
+            await TrackPlayer.pause();
+            setSleepTimerMinutes(null);
+            setSleepTimerRemaining(null);
+            sleepTimerEndTimeRef.current = null;
+            sleepTimerPausedAtRef.current = null;
+            if (sleepTimerIntervalRef.current) {
+              clearInterval(sleepTimerIntervalRef.current);
+              sleepTimerIntervalRef.current = null;
+            }
+
+            // Show alert to continue playback
+            Alert.alert(
+              "Sleep Timer Ended",
+              "Would you like to continue listening?",
+              [
+                {
+                  text: "Stop",
+                  style: "cancel",
+                  onPress: () => {
+                    console.log("[TrackPlayer] User chose to stop playback");
+                  },
+                },
+                {
+                  text: "Continue",
+                  onPress: async () => {
+                    console.log(
+                      "[TrackPlayer] User chose to continue playback",
+                    );
+                    try {
+                      await TrackPlayer.play();
+                    } catch (err) {
+                      console.error(
+                        "[TrackPlayer] Error resuming playback:",
+                        err,
+                      );
+                    }
+                  },
+                },
+              ],
+              { cancelable: false },
+            );
+          } catch (err) {
+            console.error("[TrackPlayer] Sleep timer pause error:", err);
+          }
+        },
+        minutes * 60 * 1000,
+      );
+
+      console.log(`[TrackPlayer] Sleep timer set for ${minutes} minutes`);
+    },
+    [currentTrack, isLivePlaying, playLive],
+  );
 
   const pauseSleepTimer = useCallback(() => {
-    if (sleepTimerEndTimeRef.current === null || sleepTimerPausedAtRef.current !== null) {
+    if (
+      sleepTimerEndTimeRef.current === null ||
+      sleepTimerPausedAtRef.current !== null
+    ) {
       return; // No timer active or already paused
     }
 
@@ -521,7 +550,9 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       sleepTimerRef.current = null;
     }
 
-    console.log(`[TrackPlayer] Sleep timer paused with ${Math.ceil(remaining / 1000)}s remaining`);
+    console.log(
+      `[TrackPlayer] Sleep timer paused with ${Math.ceil(remaining / 1000)}s remaining`,
+    );
   }, []);
 
   const resumeSleepTimer = useCallback(() => {
@@ -540,7 +571,9 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         // Only pause if still in live mode
         if (currentTrack !== null) {
-          console.log("[TrackPlayer] Sleep timer skipped - on-demand track is playing");
+          console.log(
+            "[TrackPlayer] Sleep timer skipped - on-demand track is playing",
+          );
           setSleepTimerMinutes(null);
           setSleepTimerRemaining(null);
           sleepTimerEndTimeRef.current = null;
@@ -586,14 +619,16 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
               },
             },
           ],
-          { cancelable: false }
+          { cancelable: false },
         );
       } catch (err) {
         console.error("[TrackPlayer] Sleep timer pause error:", err);
       }
     }, remainingMs);
 
-    console.log(`[TrackPlayer] Sleep timer resumed with ${Math.ceil(remainingMs / 1000)}s remaining`);
+    console.log(
+      `[TrackPlayer] Sleep timer resumed with ${Math.ceil(remainingMs / 1000)}s remaining`,
+    );
   }, [currentTrack]);
 
   const cancelSleepTimer = useCallback(() => {
@@ -660,80 +695,107 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         setSleepTimerRemaining(null);
         sleepTimerEndTimeRef.current = null;
         sleepTimerPausedAtRef.current = null;
-        console.log("[TrackPlayer] Sleep timer cancelled - switching to on-demand playback");
+        console.log(
+          "[TrackPlayer] Sleep timer cancelled - switching to on-demand playback",
+        );
 
         // Keep context mode aligned with selected browse/download mode.
         setCurrentMode(mode);
 
-        await TrackPlayer.reset();
-
-        // Check if fileId is a local file path (starts with file://)
         const isLocalFile = track.fileId.startsWith("file://");
-        const audioUrl = isLocalFile
+        const primaryUrl = isLocalFile
           ? track.fileId
           : getAudioUrl(track.fileId, mode);
+        const fallbackUrl = isLocalFile
+          ? null
+          : getAudioFallbackUrl(track.youtubeId, mode);
 
-        await TrackPlayer.add({
-          id: track.id,
-          url: audioUrl,
-          title: track.title,
-          artwork: track.thumbnail || require("../assets/images/icon.png"),
-          duration: track.duration,
-        });
+        const loadTrack = async (audioUrl: string, sourceFileId: string) => {
+          await TrackPlayer.reset();
 
-        let resumePosition = 0;
-        try {
-          const savedProgressRaw = await AsyncStorage.getItem(
-            `@audio_progress_${track.id}`,
-          );
+          await TrackPlayer.add({
+            id: track.id,
+            url: audioUrl,
+            title: track.title,
+            artwork: track.thumbnail || require("../assets/images/icon.png"),
+            duration: track.duration,
+          });
 
-          if (savedProgressRaw) {
-            const savedProgress = JSON.parse(savedProgressRaw) as {
-              position?: number;
-              duration?: number;
-            };
+          let resumePosition = 0;
+          try {
+            const savedProgressRaw = await AsyncStorage.getItem(
+              `@audio_progress_${track.id}`,
+            );
 
-            const savedPosition =
-              typeof savedProgress.position === "number"
-                ? savedProgress.position
-                : 0;
-            const savedDuration =
-              typeof savedProgress.duration === "number"
-                ? savedProgress.duration
-                : 0;
-            const effectiveDuration =
-              track.duration > 0 ? track.duration : savedDuration;
+            if (savedProgressRaw) {
+              const savedProgress = JSON.parse(savedProgressRaw) as {
+                position?: number;
+                duration?: number;
+              };
 
-            if (savedPosition > 0) {
-              // Keep seek position inside the valid media range.
-              resumePosition =
-                effectiveDuration > 0
-                  ? Math.min(savedPosition, Math.max(effectiveDuration - 1, 0))
-                  : savedPosition;
+              const savedPosition =
+                typeof savedProgress.position === "number"
+                  ? savedProgress.position
+                  : 0;
+              const savedDuration =
+                typeof savedProgress.duration === "number"
+                  ? savedProgress.duration
+                  : 0;
+              const effectiveDuration =
+                track.duration > 0 ? track.duration : savedDuration;
+
+              if (savedPosition > 0) {
+                // Keep seek position inside the valid media range.
+                resumePosition =
+                  effectiveDuration > 0
+                    ? Math.min(
+                        savedPosition,
+                        Math.max(effectiveDuration - 1, 0),
+                      )
+                    : savedPosition;
+              }
             }
+          } catch (progressErr) {
+            console.warn(
+              "[TrackPlayer] Failed to read saved progress:",
+              progressErr,
+            );
           }
-        } catch (progressErr) {
+
+          await TrackPlayer.seekTo(resumePosition);
+          lastSavedPositionRef.current = resumePosition;
+          setCurrentTrack(track);
+
+          await historyManager.addEntry({
+            id: track.id,
+            title: track.title,
+            duration: track.duration,
+            fileId: sourceFileId,
+            thumbnail: track.thumbnail,
+            mode,
+            youtubeId: track.youtubeId,
+            source: isLocalFile ? "downloads" : "browse",
+          });
+
+          await TrackPlayer.play();
+        };
+
+        try {
+          await loadTrack(primaryUrl, track.fileId);
+        } catch (primaryError) {
+          if (
+            !fallbackUrl ||
+            primaryUrl === fallbackUrl ||
+            isGithubAssetUrl(primaryUrl)
+          ) {
+            throw primaryError;
+          }
           console.warn(
-            "[TrackPlayer] Failed to read saved progress:",
-            progressErr,
+            "[TrackPlayer] Appwrite audio unavailable, retrying with GitHub fallback:",
+            primaryError,
           );
+          await loadTrack(fallbackUrl, fallbackUrl);
         }
-
-        await TrackPlayer.seekTo(resumePosition);
-        lastSavedPositionRef.current = resumePosition;
-        setCurrentTrack(track);
-
-        await historyManager.addEntry({
-          id: track.id,
-          title: track.title,
-          duration: track.duration,
-          fileId: track.fileId,
-          thumbnail: track.thumbnail,
-          mode,
-          source: track.fileId.startsWith("file://") ? "downloads" : "browse",
-        });
-
-        await TrackPlayer.play();
         setIsBrowseLoading(false);
       } catch (err) {
         console.error("[TrackPlayer] playTrack error:", err);
@@ -806,4 +868,3 @@ export const useTrackPlayer = () => {
 };
 
 export type { QuranMode } from "@/services/liveStream";
-

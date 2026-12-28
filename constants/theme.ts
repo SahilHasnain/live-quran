@@ -1,5 +1,5 @@
 /**
- * Theme constants for Live Quran app
+ * Theme constants for Quran Audio app
  * For non-Tailwind usage (inline styles, ActivityIndicator colors, etc.)
  */
 

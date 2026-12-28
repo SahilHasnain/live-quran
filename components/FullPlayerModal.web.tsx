@@ -18,15 +18,20 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
 
   const thumbnailSource = currentTrack.thumbnail
     ? { uri: currentTrack.thumbnail }
-    : require("@/assets/images/icon.png");
+    : require("@/assets/images/quran-bg-v3.png");
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="fade"
+      onRequestClose={onClose}
+    >
       <View className="flex-1 items-center justify-center bg-black/70 px-8">
-         <View className="w-full max-w-[960px] overflow-hidden rounded-[36px] border border-black/10 bg-white">
+        <View className="w-full max-w-[960px] overflow-hidden rounded-[36px] border border-black/10 bg-white">
           <View className="flex-row">
-            <View className="flex-1 border-r border-white/10 p-8">
-               <Text className="text-3xl font-bold text-[#17130b]">
+            <View className="flex-1 border-r border-black/10 p-8">
+              <Text className="text-3xl font-bold text-[#17130b]">
                 {currentTrack.title}
               </Text>
 
@@ -40,20 +45,22 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                   <MaterialIcons
                     name={isBrowsePlaying ? "pause" : "play-arrow"}
                     size={30}
-                    color="white"
+                    color="#17130b"
                   />
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   onPress={onClose}
-                  className="rounded-full border border-white/10 px-5 py-3"
+                  className="rounded-full border border-black/10 bg-white px-5 py-3"
                 >
-                   <Text className="text-sm font-medium text-[#665f52]">Close</Text>
+                  <Text className="text-sm font-medium text-[#665f52]">
+                    Close
+                  </Text>
                 </TouchableOpacity>
               </View>
             </View>
 
-             <View className="w-[420px] bg-[#f4efe4] p-8">
+            <View className="w-[420px] bg-[#f4efe4] p-8">
               <Image
                 source={thumbnailSource}
                 style={{ width: "100%", height: 236, borderRadius: 28 }}

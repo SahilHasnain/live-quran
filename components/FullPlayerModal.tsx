@@ -1,7 +1,7 @@
+import { colors } from "@/constants/theme";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import { formatDuration } from "@/services/appwrite";
 import { MaterialIcons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import TrackPlayer, {
   useProgress,
 } from "@weights-ai/react-native-track-player";
@@ -76,28 +76,9 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
     >
       <View className="flex-1 bg-[#fcfaf5]">
         <Image
-          source={require("@/assets/images/quran-bg-v2.jpg")}
+          source={require("@/assets/images/quran-bg-v3.png")}
           style={StyleSheet.absoluteFillObject}
           contentFit="cover"
-          blurRadius={28}
-          transition={200}
-        />
-        <Image
-          source={require("@/assets/images/quran-bg-v2.jpg")}
-          style={StyleSheet.absoluteFillObject}
-          contentFit="contain"
-          contentPosition="center"
-          transition={200}
-        />
-        <LinearGradient
-          colors={["rgba(252,250,245,0.12)", "rgba(252,250,245,0.3)", "rgba(252,250,245,0.78)"]}
-          locations={[0, 0.45, 1]}
-          style={StyleSheet.absoluteFillObject}
-        />
-        <LinearGradient
-          colors={["rgba(244,239,228,0.28)", "rgba(244,239,228,0.05)", "rgba(244,239,228,0.72)"]}
-          locations={[0, 0.4, 1]}
-          style={StyleSheet.absoluteFillObject}
         />
         <View className="flex-1" style={{ paddingTop: insets.top }}>
           <View
@@ -106,8 +87,10 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
           >
             <TouchableOpacity
               onPress={() => setIsAutoplay(!isAutoplay)}
-              className={`h-10 px-4 items-center justify-center rounded-full border border-black/10 ${
-                isAutoplay ? "bg-gold-400/10" : "bg-black/5"
+              className={`h-10 px-4 items-center justify-center rounded-full border ${
+                isAutoplay
+                  ? "border-gold-600 bg-white"
+                  : "border-black/10 bg-white"
               }`}
               accessibilityRole="button"
               accessibilityLabel={
@@ -116,7 +99,7 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
             >
               <Text
                 className={`text-sm font-semibold ${
-                  isAutoplay ? "text-gold-200" : "text-[#17130b]/75"
+                  isAutoplay ? "text-gold-700" : "text-[#17130b]"
                 }`}
               >
                 Autoplay
@@ -137,19 +120,19 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                   accessibilityLabel="Seek audio position"
                   accessibilityHint="Tap the progress bar to jump to a specific time"
                 >
-                  <View className="h-[2px] overflow-hidden rounded-full bg-black/5">
+                  <View className="h-1 overflow-hidden rounded-full bg-white/80">
                     <View
-                      className="h-[2px] rounded-full bg-primary/60"
+                      className="h-1 rounded-full bg-amber-700"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </View>
                 </Pressable>
 
                 <View className="flex-row items-center justify-between mt-2">
-                  <Text className="text-xs text-[#665f52]">
+                  <Text className="text-xs font-medium text-[#17130b]">
                     {formatDuration(Math.floor(safePosition))}
                   </Text>
-                  <Text className="text-xs text-[#8b8375]">
+                  <Text className="text-xs font-medium text-[#17130b]">
                     -{formatDuration(Math.floor(remainingSeconds))}
                   </Text>
                 </View>
@@ -164,19 +147,19 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
                 onPress={() => {
                   void (isBrowsePlaying ? pauseBrowse() : play());
                 }}
-                className="items-center justify-center w-20 h-20 border rounded-full border-primary/30"
+                className="items-center justify-center w-20 h-20 rounded-full bg-white border border-black/10 shadow-lg"
                 accessibilityRole="button"
                 accessibilityLabel={
                   isBrowsePlaying ? "Pause track" : "Play track"
                 }
               >
                 {isBrowseBuffering ? (
-                  <ActivityIndicator size="small" color="#a4772f" />
+                  <ActivityIndicator size="small" color={colors.primary.dark} />
                 ) : (
                   <MaterialIcons
                     name={isBrowsePlaying ? "pause" : "play-arrow"}
                     size={48}
-                    color="#a4772f"
+                    color={colors.primary.dark}
                   />
                 )}
               </TouchableOpacity>

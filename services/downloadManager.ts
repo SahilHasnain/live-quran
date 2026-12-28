@@ -1,5 +1,5 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as FileSystem from 'expo-file-system';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as FileSystem from "expo-file-system";
 
 export interface DownloadedAudio {
   id: string;
@@ -8,35 +8,38 @@ export interface DownloadedAudio {
   localUri: string;
   thumbnail?: string;
   downloadedAt: number;
-  mode: 'tilawat' | 'translation' | 'tafseer';
+  mode: "tilawat" | "translation" | "tafseer";
   fileSize: number;
 }
 
-const DOWNLOADS_KEY = '@live_quran_downloads';
+const DOWNLOADS_KEY = "@live_quran_downloads";
 const DOWNLOADS_DIR = `${FileSystem.documentDirectory}downloads/`;
 
 class DownloadManager {
   private downloads: Map<string, DownloadedAudio> = new Map();
-  private downloadCallbacks: Map<string, (progress: number) => void> = new Map();
+  private downloadCallbacks: Map<string, (progress: number) => void> =
+    new Map();
 
   async initialize() {
     try {
       // Ensure downloads directory exists
       const dirInfo = await FileSystem.getInfoAsync(DOWNLOADS_DIR);
       if (!dirInfo.exists) {
-        await FileSystem.makeDirectoryAsync(DOWNLOADS_DIR, { intermediates: true });
+        await FileSystem.makeDirectoryAsync(DOWNLOADS_DIR, {
+          intermediates: true,
+        });
       }
 
       // Load saved downloads
       const saved = await AsyncStorage.getItem(DOWNLOADS_KEY);
       if (saved) {
         const parsed: DownloadedAudio[] = JSON.parse(saved);
-        parsed.forEach(download => {
+        parsed.forEach((download) => {
           this.downloads.set(download.id, download);
         });
       }
     } catch (error) {
-      console.error('[DownloadManager] Initialize error:', error);
+      console.error("[DownloadManager] Initialize error:", error);
     }
   }
 
@@ -45,9 +48,9 @@ class DownloadManager {
     title: string,
     duration: number,
     audioUrl: string,
-    mode: 'tilawat' | 'translation' | 'tafseer',
+    mode: "tilawat" | "translation" | "tafseer",
     thumbnail?: string,
-    onProgress?: (progress: number) => void
+    onProgress?: (progress: number) => void,
   ): Promise<DownloadedAudio | null> {
     try {
       // Check if already downloaded
@@ -55,7 +58,11 @@ class DownloadManager {
         return this.downloads.get(id)!;
       }
 
-      const fileName = `${id}.mp3`;
+      const extMatch = audioUrl
+        .split(/[?#]/)[0]
+        .match(/\.(m4a|mp3|aac|ogg|opus|wav)$/i);
+      const extension = extMatch ? extMatch[1].toLowerCase() : "mp3";
+      const fileName = `${id}.${extension}`;
       const localUri = `${DOWNLOADS_DIR}${fileName}`;
 
       // Register progress callback
@@ -69,23 +76,26 @@ class DownloadManager {
         localUri,
         {},
         (downloadProgress) => {
-          const progress = downloadProgress.totalBytesWritten / downloadProgress.totalBytesExpectedToWrite;
+          const progress =
+            downloadProgress.totalBytesWritten /
+            downloadProgress.totalBytesExpectedToWrite;
           const callback = this.downloadCallbacks.get(id);
           if (callback) {
             callback(progress);
           }
-        }
+        },
       );
 
       const result = await downloadResumable.downloadAsync();
-      
+
       if (!result) {
-        throw new Error('Download failed');
+        throw new Error("Download failed");
       }
 
       // Get file size
       const fileInfo = await FileSystem.getInfoAsync(result.uri);
-      const fileSize = fileInfo.exists && 'size' in fileInfo ? fileInfo.size : 0;
+      const fileSize =
+        fileInfo.exists && "size" in fileInfo ? fileInfo.size : 0;
 
       // Create download record
       const download: DownloadedAudio = {
@@ -96,7 +106,7 @@ class DownloadManager {
         thumbnail,
         downloadedAt: Date.now(),
         mode,
-        fileSize
+        fileSize,
       };
 
       // Save to memory and storage
@@ -108,7 +118,7 @@ class DownloadManager {
 
       return download;
     } catch (error) {
-      console.error('[DownloadManager] Download error:', error);
+      console.error("[DownloadManager] Download error:", error);
       this.downloadCallbacks.delete(id);
       return null;
     }
@@ -128,7 +138,7 @@ class DownloadManager {
 
       return true;
     } catch (error) {
-      console.error('[DownloadManager] Delete error:', error);
+      console.error("[DownloadManager] Delete error:", error);
       return false;
     }
   }
@@ -142,15 +152,22 @@ class DownloadManager {
   }
 
   getAllDownloads(): DownloadedAudio[] {
-    return Array.from(this.downloads.values()).sort((a, b) => b.downloadedAt - a.downloadedAt);
+    return Array.from(this.downloads.values()).sort(
+      (a, b) => b.downloadedAt - a.downloadedAt,
+    );
   }
 
-  getDownloadsByMode(mode: 'tilawat' | 'translation' | 'tafseer'): DownloadedAudio[] {
-    return this.getAllDownloads().filter(d => d.mode === mode);
+  getDownloadsByMode(
+    mode: "tilawat" | "translation" | "tafseer",
+  ): DownloadedAudio[] {
+    return this.getAllDownloads().filter((d) => d.mode === mode);
   }
 
   getTotalSize(): number {
-    return Array.from(this.downloads.values()).reduce((sum, d) => sum + d.fileSize, 0);
+    return Array.from(this.downloads.values()).reduce(
+      (sum, d) => sum + d.fileSize,
+      0,
+    );
   }
 
   async clearAllDownloads(): Promise<boolean> {
@@ -166,7 +183,7 @@ class DownloadManager {
 
       return true;
     } catch (error) {
-      console.error('[DownloadManager] Clear all error:', error);
+      console.error("[DownloadManager] Clear all error:", error);
       return false;
     }
   }
@@ -176,7 +193,7 @@ class DownloadManager {
       const downloads = Array.from(this.downloads.values());
       await AsyncStorage.setItem(DOWNLOADS_KEY, JSON.stringify(downloads));
     } catch (error) {
-      console.error('[DownloadManager] Save error:', error);
+      console.error("[DownloadManager] Save error:", error);
     }
   }
 }

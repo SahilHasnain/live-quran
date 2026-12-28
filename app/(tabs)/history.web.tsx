@@ -6,13 +6,13 @@ import { historyManager, type HistoryEntry } from "@/services/historyManager";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
-import React, { useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  StyleSheet,
   ScrollView,
+  StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -26,8 +26,7 @@ const MODES: { key: AudioMode; label: string }[] = [
 
 function formatPlayedAt(timestamp: number) {
   const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now.getTime() - timestamp;
+  const diffMs = Date.now() - timestamp;
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
   if (diffHours < 1) return "Played recently";
   if (diffHours < 24) return `${diffHours}h ago`;
@@ -38,12 +37,14 @@ function formatPlayedAt(timestamp: number) {
 }
 
 export default function HistoryWebScreen() {
-  const { playTrack, currentTrack, isPlaying, play, pause } = useTrackPlayer();
+  const { playTrack, currentTrack, isBrowsePlaying, play, pauseBrowse } =
+    useTrackPlayer();
   const [mode, setMode] = useState<AudioMode | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
-  const [audioProgress, setAudioProgress] = useState<Record<string, number>>({});
+  const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
+    {},
+  );
 
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY).then((saved) => {
@@ -51,26 +52,22 @@ export default function HistoryWebScreen() {
     });
   }, []);
 
-  useEffect(() => {
-    const load = async () => {
-      setLoading(true);
-      await historyManager.initialize();
-      setHistory(historyManager.getAllHistory());
-      setLoading(false);
-    };
-    load();
+  const loadHistory = useCallback(async () => {
+    await historyManager.initialize();
+    setHistory(historyManager.getAllHistory());
+    setLoading(false);
   }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      void loadHistory();
+    }, [loadHistory]),
+  );
 
   const filteredHistory = useMemo(() => {
     const selectedMode = mode ?? "tilawat";
-    const query = searchQuery.trim().toLowerCase();
-    return history.filter((item) => {
-      const matchesMode = item.mode === selectedMode;
-      const matchesSearch =
-        query.length === 0 || item.title.toLowerCase().includes(query);
-      return matchesMode && matchesSearch;
-    });
-  }, [history, mode, searchQuery]);
+    return history.filter((item) => item.mode === selectedMode);
+  }, [history, mode]);
 
   useEffect(() => {
     if (filteredHistory.length === 0) {
@@ -94,7 +91,7 @@ export default function HistoryWebScreen() {
             );
           }
         } catch {
-          // ignore malformed entries
+          // ignore malformed progress entries
         }
       });
       setAudioProgress(map);
@@ -102,11 +99,11 @@ export default function HistoryWebScreen() {
   }, [filteredHistory]);
 
   const handlePlay = (item: HistoryEntry) => {
-    if (currentTrack?.id === item.id && isPlaying) {
-      void pause();
+    if (currentTrack?.id === item.id && isBrowsePlaying) {
+      void pauseBrowse();
       return;
     }
-    if (currentTrack?.id === item.id && !isPlaying) {
+    if (currentTrack?.id === item.id && !isBrowsePlaying) {
       void play();
       return;
     }
@@ -117,7 +114,7 @@ export default function HistoryWebScreen() {
         duration: item.duration,
         fileId: item.fileId,
         thumbnail: item.thumbnail || null,
-        youtubeId: "",
+        youtubeId: item.youtubeId || "",
         uploader: null,
       },
       item.mode,
@@ -135,85 +132,91 @@ export default function HistoryWebScreen() {
     <View className="flex-1">
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ padding: 40, paddingBottom: currentTrack ? 140 : 48 }}
+        contentContainerStyle={{
+          padding: 40,
+          paddingTop: 45,
+          paddingBottom: currentTrack ? 140 : 48,
+        }}
         showsVerticalScrollIndicator={false}
       >
-        <View className="mb-8 flex-row items-start justify-between">
-          <View className="max-w-[700px]">
-            <Text className="text-4xl font-bold leading-[48px] text-white">
-              History
-            </Text>
-          </View>
-
-          <View className="w-[360px] rounded-[28px] border border-white/10 bg-[#101729] p-5">
-            <View className="mt-4 flex-row items-center rounded-2xl border border-white/10 bg-black/20 px-4">
-              <MaterialIcons name="search" size={20} color="#737373" />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search history..."
-                placeholderTextColor="#737373"
-                className="flex-1 py-4 pl-3 text-sm text-white"
-              />
-            </View>
-          </View>
+        <View className="mb-8 max-w-[700px]">
+          <Text className="text-4xl font-bold leading-[48px] text-[#17130b]">
+            History
+          </Text>
+          <Text className="mt-2 text-sm text-[#8b8375]">
+            Recently played audios from Browse and Downloads
+          </Text>
         </View>
 
-        <View className="mb-8 flex-row gap-4">
+        <View className="mb-8 flex-row gap-3">
           {MODES.map((item) => (
             <TouchableOpacity
               key={item.key}
               onPress={() => switchMode(item.key)}
-              className={`rounded-full px-5 py-3 ${
-                mode === item.key ? "bg-gold-500" : "bg-white/5"
+              className={`rounded-full border px-5 py-2.5 ${
+                mode === item.key
+                  ? "border-gold-400/40 bg-gold-500/15"
+                  : "border-black/10 bg-white"
               }`}
             >
-              <Text className="text-sm font-semibold text-white">{item.label}</Text>
+              <Text
+                className={`text-sm font-semibold ${
+                  mode === item.key ? "text-gold-600" : "text-[#665f52]"
+                }`}
+              >
+                {item.label}
+              </Text>
             </TouchableOpacity>
           ))}
         </View>
 
         {loading ? (
           <View className="items-center justify-center py-24">
-            <ActivityIndicator size="large" color={colors.primary.light} />
-            <Text className="mt-4 text-neutral-400">Loading history...</Text>
+            <ActivityIndicator size="large" color={colors.primary.dark} />
+            <Text className="mt-4 text-[#8b8375]">Loading history...</Text>
           </View>
         ) : filteredHistory.length === 0 ? (
-          <View className="rounded-[28px] border border-white/10 bg-[#101729] p-12">
-            <MaterialIcons name="history" size={52} color="#737373" />
-            <Text className="mt-4 text-xl font-semibold text-white">No history yet</Text>
+          <View className="rounded-[28px] border border-black/10 bg-white p-12">
+            <MaterialIcons name="history" size={52} color="#8b8375" />
+            <Text className="mt-4 text-xl font-semibold text-[#17130b]">
+              No history yet
+            </Text>
+            <Text className="mt-2 text-sm text-[#8b8375]">
+              Audios you play from Browse or Downloads will appear here
+            </Text>
           </View>
         ) : (
           <View className="flex-row flex-wrap justify-between">
             {filteredHistory.map((item) => {
-              const isCurrentlyPlaying = currentTrack?.id === item.id && isPlaying;
+              const isCurrentlyPlaying =
+                currentTrack?.id === item.id && isBrowsePlaying;
               const progressPercent = audioProgress[item.id] ?? 0;
               return (
                 <TouchableOpacity
                   key={`${item.mode}-${item.id}`}
                   onPress={() => handlePlay(item)}
                   activeOpacity={0.85}
-                  className="mb-6 overflow-hidden rounded-[28px] border border-white/10 bg-[#0d1424]"
+                  className="mb-6 overflow-hidden rounded-[28px] border border-black/10 bg-white"
                   style={{ width: "48.5%" }}
                 >
                   <View className="flex-row">
-                    <View style={{ width: 260 }}>
+                    <View style={{ width: "42%" }}>
                       <View style={{ width: "100%", aspectRatio: 16 / 9 }}>
-                      <Image
-                        source={
-                          item.thumbnail
-                            ? { uri: item.thumbnail }
-                            : require("@/assets/images/icon.png")
-                        }
-                        style={StyleSheet.absoluteFillObject}
-                        contentFit="cover"
-                        transition={200}
-                      />
+                        <Image
+                          source={
+                            item.thumbnail
+                              ? { uri: item.thumbnail }
+                              : require("@/assets/images/icon.png")
+                          }
+                          style={StyleSheet.absoluteFillObject}
+                          contentFit="cover"
+                          transition={200}
+                        />
                       </View>
                       {progressPercent > 0 && (
-                        <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/40">
+                        <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/10">
                           <View
-                            className="h-full bg-gold-400"
+                            className="h-full bg-gold-500"
                             style={{ width: `${progressPercent}%` }}
                           />
                         </View>
@@ -224,25 +227,33 @@ export default function HistoryWebScreen() {
                       <View>
                         <Text
                           className={`text-lg font-semibold ${
-                            isCurrentlyPlaying ? "text-primary-light" : "text-white"
+                            isCurrentlyPlaying
+                              ? "text-gold-600"
+                              : "text-[#17130b]"
                           }`}
                           numberOfLines={2}
                         >
                           {item.title}
                         </Text>
-                        <Text className="mt-3 text-sm text-neutral-400">
+                        <Text className="mt-3 text-sm text-[#8b8375]">
                           {formatPlayedAt(item.playedAt)}
                         </Text>
                       </View>
 
-                      <View className="flex-row items-center justify-between">
-                        <Text className="text-sm text-neutral-500">
+                      <View className="mt-4 flex-row items-center justify-between">
+                        <Text className="text-sm text-[#8b8375]">
                           {formatDuration(item.duration)}
                         </Text>
                         <MaterialIcons
-                          name={isCurrentlyPlaying ? "equalizer" : "play-circle-filled"}
+                          name={
+                            isCurrentlyPlaying
+                              ? "equalizer"
+                              : "play-circle-filled"
+                          }
                           size={28}
-                          color={isCurrentlyPlaying ? colors.primary.light : "#d4d4d4"}
+                          color={
+                            isCurrentlyPlaying ? colors.primary.dark : "#a4772f"
+                          }
                         />
                       </View>
                     </View>

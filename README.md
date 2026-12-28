@@ -1,6 +1,10 @@
-# Live Quran Radio
+# Quran Audio
 
-24/7 Live Quran streaming app built with React Native and Expo.
+Quran Audio mobile app with 24/7 live Quran streaming and on-demand audio, built with React Native and Expo.
+
+## Privacy Policy
+
+https://sahilhasnain.github.io/live-quran/privacy-policy.html
 
 ## Features
 

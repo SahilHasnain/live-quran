@@ -1,4 +1,8 @@
-import { getAudioFileUrl } from "@/services/appwrite";
+import {
+  getAudioFallbackUrl,
+  getAudioFileUrl,
+  isGithubAssetUrl,
+} from "@/services/appwrite";
 import { historyManager } from "@/services/historyManager";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, {
@@ -69,6 +73,10 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const saveIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const currentTrackRef = useRef<TilawatTrack | null>(null);
+  const playModeRef = useRef<QuranMode>("tilawat");
+  const resumePositionRef = useRef(0);
+  const fallbackAttemptedRef = useRef(false);
+  const resolvedFileIdRef = useRef("");
   const [currentMode, setCurrentMode] = useState<QuranMode>("tilawat");
   const [currentTrack, setCurrentTrack] = useState<TilawatTrack | null>(null);
   const [isAutoplay, setIsAutoplay] = useState(false);
@@ -171,7 +179,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
       clearProgressPersistence();
       setPosition(0);
-      setDuration(isLive ? 0 : track?.duration ?? 0);
+      setDuration(isLive ? 0 : (track?.duration ?? 0));
       setIsBrowseEnded(false);
 
       audio.pause();
@@ -244,11 +252,37 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       clearProgressPersistence();
     };
     const onError = () => {
+      const track = currentTrackRef.current;
+      const fallbackUrl =
+        track && !fallbackAttemptedRef.current
+          ? getAudioFallbackUrl(track.youtubeId, playModeRef.current)
+          : null;
+
+      if (track && fallbackUrl && !isGithubAssetUrl(audio.src)) {
+        fallbackAttemptedRef.current = true;
+        resolvedFileIdRef.current = fallbackUrl;
+        console.warn("[TrackPlayer:web] Retrying with GitHub audio fallback");
+        loadSource({
+          src: fallbackUrl,
+          isLive: false,
+          track,
+          resumePosition: resumePositionRef.current,
+        }).catch((retryError) => {
+          setBrowseError(
+            retryError instanceof Error
+              ? retryError
+              : new Error("Audio playback failed on web."),
+          );
+          setIsBrowseLoading(false);
+        });
+        return;
+      }
+
       const mediaError = audio.error;
       const error = new Error(
         mediaError?.message || "The browser could not load this audio source.",
       );
-      if (currentTrackRef.current) {
+      if (track) {
         setBrowseError(error);
         setIsBrowseLoading(false);
       } else {
@@ -289,7 +323,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       audio.removeEventListener("error", onError);
       audioRef.current = null;
     };
-  }, [clearProgressPersistence, startProgressPersistence]);
+  }, [clearProgressPersistence, loadSource, startProgressPersistence]);
 
   const playLive = useCallback(async () => {
     try {
@@ -304,7 +338,9 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       });
     } catch (error) {
       setLiveError(
-        error instanceof Error ? error : new Error("Failed to play live audio."),
+        error instanceof Error
+          ? error
+          : new Error("Failed to play live audio."),
       );
     } finally {
       setIsLiveLoading(false);
@@ -365,6 +401,9 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         setLiveError(null);
         setCurrentMode(mode);
         setCurrentTrack(track);
+        playModeRef.current = mode;
+        fallbackAttemptedRef.current = false;
+        resolvedFileIdRef.current = track.fileId;
 
         const audioUrl = track.fileId.startsWith("file://")
           ? track.fileId
@@ -384,8 +423,12 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
             }
           }
         } catch (error) {
-          console.warn("[TrackPlayer:web] Failed to read saved progress:", error);
+          console.warn(
+            "[TrackPlayer:web] Failed to read saved progress:",
+            error,
+          );
         }
+        resumePositionRef.current = resumePosition;
 
         await loadSource({
           src: audioUrl,
@@ -398,9 +441,10 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           id: track.id,
           title: track.title,
           duration: track.duration,
-          fileId: track.fileId,
+          fileId: resolvedFileIdRef.current || track.fileId,
           thumbnail: track.thumbnail,
           mode,
+          youtubeId: track.youtubeId,
           source: track.fileId.startsWith("file://") ? "downloads" : "browse",
         });
       } catch (error) {
@@ -470,7 +514,9 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   }, [currentTrack, stopBrowse, stopLive]);
 
   const browseProgressPercent =
-    isBrowseActive && duration > 0 ? Math.min((position / duration) * 100, 100) : 0;
+    isBrowseActive && duration > 0
+      ? Math.min((position / duration) * 100, 100)
+      : 0;
 
   const value = useMemo<TrackPlayerContextType>(
     () => ({

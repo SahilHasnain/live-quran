@@ -9,15 +9,13 @@ import {
   type AudioMode,
   type QuranAudio,
 } from "@/services/appwrite";
-import { downloadManager } from "@/services/downloadManager";
-import { historyManager, type HistoryEntry } from "@/services/historyManager";
-import { MaterialIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
-  FlatList,
   StyleSheet,
   ScrollView,
   Text,
@@ -46,7 +44,10 @@ function hashString(value: string): number {
   return hash;
 }
 
-function getFeaturedAudios(items: QuranAudio[], mode: AudioMode | null): QuranAudio[] {
+function getFeaturedAudios(
+  items: QuranAudio[],
+  mode: AudioMode | null,
+): QuranAudio[] {
   if (items.length <= 3) return items;
 
   const now = new Date();
@@ -75,19 +76,6 @@ function getFeaturedAudios(items: QuranAudio[], mode: AudioMode | null): QuranAu
   }
 
   return selected;
-}
-
-function formatPlayedAt(timestamp: number): string {
-  const diff = Date.now() - timestamp;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  if (hours < 48) return "Yesterday";
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(timestamp).toLocaleDateString();
 }
 
 const MODES: { key: AudioMode; label: string; blurb: string }[] = [
@@ -128,10 +116,9 @@ export default function BrowseWebScreen() {
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
   const [isShuffled, setIsShuffled] = useState(false);
-  const [audioProgress, setAudioProgress] = useState<Record<string, number>>({});
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [filter, setFilter] = useState<"all" | "downloaded">("all");
-  const [downloads, setDownloads] = useState<Set<string>>(new Set());
+  const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
+    {},
+  );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const autoplayRef = useRef({
     isAutoplay,
@@ -150,7 +137,9 @@ export default function BrowseWebScreen() {
     const { isAutoplay, audios, currentTrack, mode, playTrack } =
       autoplayRef.current;
     if (!isAutoplay || !currentTrack) return;
-    const currentIndex = audios.findIndex((audio) => audio.$id === currentTrack.id);
+    const currentIndex = audios.findIndex(
+      (audio) => audio.$id === currentTrack.id,
+    );
     if (currentIndex === -1 || currentIndex >= audios.length - 1) return;
     const next = audios[currentIndex + 1];
     playTrack(
@@ -171,15 +160,6 @@ export default function BrowseWebScreen() {
     AsyncStorage.getItem(MODE_KEY).then((saved) => {
       setMode((saved as AudioMode) || "tilawat");
     });
-
-    downloadManager.initialize().then(() => {
-      const allDownloads = downloadManager.getAllDownloads();
-      setDownloads(new Set(allDownloads.map((d) => d.id)));
-    });
-
-    historyManager.initialize().then(() => {
-      setHistory(historyManager.getAllHistory());
-    });
   }, []);
 
   useEffect(() => {
@@ -189,7 +169,9 @@ export default function BrowseWebScreen() {
         setLoading(true);
         const result = await fetchAudios(mode, PAGE_SIZE, 0, activeSearch);
         setOrderedAudios(result.documents);
-        setAudios(isShuffled ? shuffleArray(result.documents) : result.documents);
+        setAudios(
+          isShuffled ? shuffleArray(result.documents) : result.documents,
+        );
         setTotal(result.total);
         setError(null);
       } catch (fetchError) {
@@ -280,7 +262,12 @@ export default function BrowseWebScreen() {
     if (loadingMore || audios.length >= total || mode === null) return;
     try {
       setLoadingMore(true);
-      const result = await fetchAudios(mode, PAGE_SIZE, audios.length, activeSearch);
+      const result = await fetchAudios(
+        mode,
+        PAGE_SIZE,
+        audios.length,
+        activeSearch,
+      );
       setOrderedAudios((prev) => {
         const merged = [...prev, ...result.documents];
         setAudios(isShuffled ? shuffleArray(merged) : merged);
@@ -295,15 +282,15 @@ export default function BrowseWebScreen() {
 
   if (mode === null) return null;
 
-  const displayAudios = filter === "downloaded"
-    ? audios.filter((a) => downloads.has(a.$id))
-    : audios;
-
   return (
     <View className="flex-1 bg-transparent">
       <ScrollView
         className="flex-1"
-        contentContainerStyle={{ padding: 40, paddingTop: 45, paddingBottom: currentTrack ? 140 : 48 }}
+        contentContainerStyle={{
+          padding: 40,
+          paddingTop: 45,
+          paddingBottom: currentTrack ? 180 : 110,
+        }}
         showsVerticalScrollIndicator={false}
       >
         <View className="mb-8 flex-row items-start justify-between">
@@ -314,7 +301,7 @@ export default function BrowseWebScreen() {
           </View>
 
           <View className="w-[340px] rounded-[28px] border border-black/10 bg-white p-5">
-            <View className="mt-4 flex-row items-center gap-3">
+            <View className="flex-row items-center gap-3">
               <View className="flex-1 flex-row items-center rounded-2xl border border-black/10 bg-[#f4efe4] px-4">
                 <MaterialIcons name="search" size={20} color="#8b8375" />
                 <TextInput
@@ -325,20 +312,6 @@ export default function BrowseWebScreen() {
                   className="flex-1 py-4 pl-3 text-sm text-[#17130b]"
                 />
               </View>
-              <TouchableOpacity
-                onPress={handleShuffle}
-                className={`h-14 w-14 items-center justify-center rounded-2xl border ${
-                  isShuffled
-                    ? "border-gold-400/30 bg-gold-500/10"
-                    : "border-black/10 bg-[#f4efe4]"
-                }`}
-              >
-                <MaterialIcons
-                  name="shuffle"
-                  size={22}
-                  color={isShuffled ? colors.primary.light : "#d4d4d4"}
-                />
-              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -358,7 +331,7 @@ export default function BrowseWebScreen() {
               >
                 <Text
                   className={`text-xl font-semibold ${
-                    isActive ? "text-[#17130b]" : "text-neutral-200"
+                    isActive ? "text-[#17130b]" : "text-[#665f52]"
                   }`}
                 >
                   {item.label}
@@ -368,94 +341,6 @@ export default function BrowseWebScreen() {
           })}
         </View>
 
-        {/* Filter chips */}
-        <View className="mb-6 flex-row gap-3">
-          <TouchableOpacity
-            onPress={() => setFilter("all")}
-            className={`rounded-full px-5 py-2 ${
-              filter === "all" ? "bg-gold-500/20" : "bg-black/5"
-            }`}
-          >
-            <Text
-              className={`text-sm font-medium ${
-                filter === "all" ? "text-gold-400" : "text-[#17130b]/70"
-              }`}
-            >
-              All
-            </Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => setFilter("downloaded")}
-            className={`rounded-full px-5 py-2 ${
-              filter === "downloaded" ? "bg-gold-500/20" : "bg-black/5"
-            }`}
-          >
-            <Text
-              className={`text-sm font-medium ${
-                filter === "downloaded" ? "text-gold-400" : "text-[#17130b]/70"
-              }`}
-            >
-              Downloaded
-            </Text>
-          </TouchableOpacity>
-        </View>
-
-        {/* Recently Played */}
-        {history.length > 0 && (
-          <View className="mb-10">
-            <Text className="mb-4 text-sm font-semibold text-[#17130b]/60 uppercase tracking-wider">
-              Recently Played
-            </Text>
-            <View className="flex-row gap-4">
-              {history.slice(0, 6).map((h) => {
-                const isCurrent = currentTrack?.id === h.id && isBrowsePlaying;
-                const thumb = h.thumbnail || "https://img.youtube.com/vi/default/mqdefault.jpg";
-                return (
-                  <TouchableOpacity
-                    key={`${h.mode}-${h.id}`}
-                    onPress={() => {
-                      playTrack(
-                        {
-                          id: h.id,
-                          title: h.title,
-                          duration: h.duration,
-                          fileId: h.fileId,
-                          thumbnail: h.thumbnail ?? null,
-                          youtubeId: "",
-                          uploader: null,
-                        },
-                        h.mode as AudioMode,
-                      );
-                    }}
-                    className="w-48 overflow-hidden rounded-2xl border border-black/10 bg-white"
-                  >
-                    <View style={{ aspectRatio: 16 / 9 }}>
-                      <Image
-                        source={{ uri: thumb }}
-                        style={StyleSheet.absoluteFillObject}
-                        contentFit="cover"
-                      />
-                      {isCurrent && (
-                        <View className="absolute inset-0 items-center justify-center bg-black/10">
-                          <MaterialIcons name="equalizer" size={24} color={colors.primary.light} />
-                        </View>
-                      )}
-                    </View>
-                    <View className="p-3">
-                      <Text className="text-sm font-medium text-[#17130b]" numberOfLines={1}>
-                        {h.title}
-                      </Text>
-                      <Text className="mt-1 text-xs text-[#8b8375]">
-                        {formatPlayedAt(h.playedAt)}
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        )}
-
         {loading ? (
           <View className="items-center justify-center py-24">
             <ActivityIndicator size="large" color={colors.primary.light} />
@@ -463,17 +348,23 @@ export default function BrowseWebScreen() {
           </View>
         ) : error ? (
           <View className="rounded-[28px] border border-red-500/20 bg-red-500/10 p-8">
-            <Text className="text-lg font-semibold text-[#17130b]">{error}</Text>
+            <Text className="text-lg font-semibold text-[#17130b]">
+              {error}
+            </Text>
           </View>
         ) : (
           <>
             {featured.length > 0 && (
               <View className="mb-10">
-                <Text className="mb-5 text-sm font-semibold text-[#17130b]">Featured</Text>
+                <Text className="mb-5 text-sm font-semibold text-[#17130b]">
+                  Featured
+                </Text>
                 <View className="flex-row gap-5">
                   {featured.map((item) => {
-                    const thumbnailUri = item.thumbnail || getThumbnailUrl(item.youtubeId);
-                    const isActive = currentTrack?.id === item.$id && isBrowsePlaying;
+                    const thumbnailUri =
+                      item.thumbnail || getThumbnailUrl(item.youtubeId);
+                    const isActive =
+                      currentTrack?.id === item.$id && isBrowsePlaying;
                     return (
                       <TouchableOpacity
                         key={item.$id}
@@ -490,7 +381,10 @@ export default function BrowseWebScreen() {
                           />
                         </View>
                         <View className="p-6">
-                          <Text className="text-xl font-semibold text-[#17130b]" numberOfLines={2}>
+                          <Text
+                            className="text-xl font-semibold text-[#17130b]"
+                            numberOfLines={2}
+                          >
                             {item.title}
                           </Text>
                           <View className="mt-5 flex-row items-center justify-between gap-2">
@@ -498,9 +392,13 @@ export default function BrowseWebScreen() {
                               {formatDuration(item.duration)}
                             </Text>
                             <MaterialIcons
-                              name={isActive ? "equalizer" : "play-circle-filled"}
+                              name={
+                                isActive ? "equalizer" : "play-circle-filled"
+                              }
                               size={28}
-                              color={isActive ? colors.primary.light : "#d4d4d4"}
+                              color={
+                                isActive ? colors.primary.light : "#d4d4d4"
+                              }
                             />
                           </View>
                         </View>
@@ -511,11 +409,14 @@ export default function BrowseWebScreen() {
               </View>
             )}
 
-            <Text className="mb-5 text-sm font-semibold text-[#17130b]">All</Text>
+            <Text className="mb-5 text-sm font-semibold text-[#17130b]">
+              All Audios
+            </Text>
 
             <View className="flex-row flex-wrap justify-between">
-              {displayAudios.map((item) => {
-                const thumbnailUri = item.thumbnail || getThumbnailUrl(item.youtubeId);
+              {audios.map((item) => {
+                const thumbnailUri =
+                  item.thumbnail || getThumbnailUrl(item.youtubeId);
                 const isCurrentlyPlaying =
                   currentTrack?.id === item.$id && isBrowsePlaying;
                 const progressPercent = audioProgress[item.$id] ?? 0;
@@ -526,7 +427,10 @@ export default function BrowseWebScreen() {
                     className="mb-6 overflow-hidden rounded-[26px] border border-black/10 bg-white"
                     style={{ width: "32%" }}
                   >
-                    <TouchableOpacity activeOpacity={0.9} onPress={() => handlePlay(item)}>
+                    <TouchableOpacity
+                      activeOpacity={0.9}
+                      onPress={() => handlePlay(item)}
+                    >
                       <View style={{ aspectRatio: 16 / 9 }}>
                         <Image
                           source={{ uri: thumbnailUri }}
@@ -548,7 +452,9 @@ export default function BrowseWebScreen() {
                     <View className="p-5">
                       <Text
                         className={`text-base font-semibold ${
-                          isCurrentlyPlaying ? "text-primary-light" : "text-[#17130b]"
+                          isCurrentlyPlaying
+                            ? "text-primary-light"
+                            : "text-[#17130b]"
                         }`}
                         numberOfLines={2}
                       >
@@ -559,9 +465,17 @@ export default function BrowseWebScreen() {
                           {formatDuration(item.duration)}
                         </Text>
                         <MaterialIcons
-                          name={isCurrentlyPlaying ? "equalizer" : "play-circle-filled"}
+                          name={
+                            isCurrentlyPlaying
+                              ? "equalizer"
+                              : "play-circle-filled"
+                          }
                           size={22}
-                          color={isCurrentlyPlaying ? colors.primary.light : "#d4d4d4"}
+                          color={
+                            isCurrentlyPlaying
+                              ? colors.primary.light
+                              : "#d4d4d4"
+                          }
                         />
                       </View>
                     </View>
@@ -570,15 +484,20 @@ export default function BrowseWebScreen() {
               })}
             </View>
 
-            {displayAudios.length < total && (
+            {audios.length < total && (
               <TouchableOpacity
                 onPress={() => void loadMore()}
                 className="mt-2 self-center rounded-full border border-black/10 bg-black/5 px-6 py-3"
               >
                 {loadingMore ? (
-                  <ActivityIndicator size="small" color={colors.primary.light} />
+                  <ActivityIndicator
+                    size="small"
+                    color={colors.primary.light}
+                  />
                 ) : (
-                  <Text className="text-sm font-semibold text-[#17130b]">Load More</Text>
+                  <Text className="text-sm font-semibold text-[#17130b]">
+                    Load More
+                  </Text>
                 )}
               </TouchableOpacity>
             )}
@@ -587,6 +506,56 @@ export default function BrowseWebScreen() {
       </ScrollView>
 
       <MiniPlayer />
+
+      {/* Shuffle FAB */}
+      {!loading && !error && audios.length > 0 && (
+        <View
+          style={{
+            position: "fixed",
+            right: 40,
+            bottom: currentTrack ? 216 : 32,
+            zIndex: 40,
+          }}
+        >
+          <TouchableOpacity
+            onPress={handleShuffle}
+            activeOpacity={0.88}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isShuffled ? "Turn shuffle off" : "Shuffle list"
+            }
+            accessibilityState={{ selected: isShuffled }}
+            className="rounded-full bg-amber-700 border border-amber-500/40"
+            style={{
+              shadowColor: "#92400e",
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.32,
+              shadowRadius: 12,
+            }}
+          >
+            <LinearGradient
+              colors={
+                isShuffled ? ["#92400e", "#78350f"] : ["#d97706", "#b45309"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ borderRadius: 999 }}
+            >
+              <View className="h-14 flex-row items-center gap-2 px-5">
+                <Ionicons name="shuffle" size={21} color="#ffffff" />
+                <Text className="text-sm font-semibold tracking-wide text-white">
+                  {isShuffled ? "Shuffle On" : "Shuffle"}
+                </Text>
+                {isShuffled && (
+                  <View className="ml-0.5 h-4 w-4 items-center justify-center rounded-full bg-white/25">
+                    <Ionicons name="checkmark" size={11} color="#ffffff" />
+                  </View>
+                )}
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }

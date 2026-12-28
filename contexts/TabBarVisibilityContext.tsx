@@ -1,10 +1,5 @@
-import React, { createContext, useCallback, useContext, useRef } from "react";
-import {
-  Easing,
-  SharedValue,
-  useSharedValue,
-  withTiming,
-} from "react-native-reanimated";
+import React, { createContext, useCallback, useContext } from "react";
+import { SharedValue, useSharedValue } from "react-native-reanimated";
 
 interface TabBarVisibilityContextType {
   handleScroll: (event: any) => void;
@@ -17,7 +12,6 @@ const TabBarVisibilityContext = createContext<
   TabBarVisibilityContextType | undefined
 >(undefined);
 
-const SCROLL_THRESHOLD = 5;
 const TAB_BAR_HEIGHT = 68;
 
 export function TabBarVisibilityProvider({
@@ -27,62 +21,16 @@ export function TabBarVisibilityProvider({
   children: React.ReactNode;
   tabBarHeight?: number;
 }) {
+  // Tab bar stays fixed and never hides on scroll.
   const translateY = useSharedValue(0);
-  const prevScrollY = useRef(0);
-  const lastDirection = useRef<"up" | "down">("up");
-  const needsSync = useRef(false);
 
   const showTabBar = useCallback(() => {
-    translateY.value = withTiming(0, {
-      duration: 300,
-      easing: Easing.out(Easing.ease),
-    });
-    lastDirection.current = "up";
-    needsSync.current = true;
+    translateY.value = 0;
   }, [translateY]);
 
-  const handleScroll = useCallback(
-    (event: any) => {
-      const currentScrollY = event.nativeEvent.contentOffset.y;
-
-      if (needsSync.current) {
-        prevScrollY.current = currentScrollY;
-        needsSync.current = false;
-      }
-
-      if (currentScrollY <= 0) {
-        translateY.value = withTiming(0, {
-          duration: 300,
-          easing: Easing.out(Easing.ease),
-        });
-        prevScrollY.current = currentScrollY;
-        lastDirection.current = "up";
-        return;
-      }
-
-      const scrollDiff = currentScrollY - prevScrollY.current;
-
-      if (Math.abs(scrollDiff) > SCROLL_THRESHOLD) {
-        const newDirection = scrollDiff > 0 ? "down" : "up";
-
-        if (lastDirection.current !== newDirection) {
-          lastDirection.current = newDirection;
-          const targetPosition = newDirection === "down" ? tabBarHeight + 30 : 0;
-
-          translateY.value = withTiming(targetPosition, {
-            duration: 300,
-            easing:
-              newDirection === "down"
-                ? Easing.in(Easing.ease)
-                : Easing.out(Easing.ease),
-          });
-        }
-      }
-
-      prevScrollY.current = currentScrollY;
-    },
-    [tabBarHeight, translateY],
-  );
+  const handleScroll = useCallback(() => {
+    // No-op: tab bar is static.
+  }, []);
 
   return (
     <TabBarVisibilityContext.Provider

@@ -12,17 +12,16 @@ import {
   type QuranAudio,
 } from "@/services/appwrite";
 import { downloadManager } from "@/services/downloadManager";
-import { historyManager, type HistoryEntry } from "@/services/historyManager";
-import { MaterialIcons } from "@expo/vector-icons";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
-  FlatList,
   Modal,
   Platform,
   Pressable,
@@ -35,6 +34,7 @@ import {
   View,
 } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const PAGE_SIZE = 25;
 const MODES: { key: AudioMode; label: string }[] = [
@@ -54,19 +54,6 @@ function shuffleArray<T>(items: T[]): T[] {
   return next;
 }
 
-function formatPlayedAt(timestamp: number): string {
-  const diff = Date.now() - timestamp;
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "Just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  if (hours < 48) return "Yesterday";
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d ago`;
-  return new Date(timestamp).toLocaleDateString();
-}
-
 export default function AudiosScreen() {
   const {
     playTrack,
@@ -82,7 +69,9 @@ export default function AudiosScreen() {
     translateY: headerTranslateY,
     showHeader,
   } = useHeaderVisibility();
-  const { handleScroll: handleTabBarScroll } = useTabBarVisibility();
+  const { handleScroll: handleTabBarScroll, showTabBar } =
+    useTabBarVisibility();
+  const insets = useSafeAreaInsets();
   const [mode, setMode] = useState<AudioMode | null>(null);
   const [audios, setAudios] = useState<QuranAudio[]>([]);
   const [orderedAudios, setOrderedAudios] = useState<QuranAudio[]>([]);
@@ -101,8 +90,6 @@ export default function AudiosScreen() {
   const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
     {},
   );
-  const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [filter, setFilter] = useState<"all" | "downloaded">("all");
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Keep a stable ref of values needed in autoplay effect to avoid stale closures
@@ -164,14 +151,14 @@ export default function AudiosScreen() {
         }, 5000);
       }
     });
-
-    historyManager.initialize().then(() => {
-      setHistory(historyManager.getAllHistory());
-    });
   }, []);
 
   const loadAudios = useCallback(
-    async (offset = 0, search = activeSearch, currentMode = mode ?? "tilawat") => {
+    async (
+      offset = 0,
+      search = activeSearch,
+      currentMode = mode ?? "tilawat",
+    ) => {
       try {
         if (offset === 0) setLoading(true);
         else setLoadingMore(true);
@@ -186,7 +173,9 @@ export default function AudiosScreen() {
 
         if (offset === 0) {
           setOrderedAudios(result.documents);
-          setAudios(isShuffled ? shuffleArray(result.documents) : result.documents);
+          setAudios(
+            isShuffled ? shuffleArray(result.documents) : result.documents,
+          );
         } else {
           setOrderedAudios((prev) => {
             const merged = [...prev, ...result.documents];
@@ -238,15 +227,13 @@ export default function AudiosScreen() {
   useFocusEffect(
     useCallback(() => {
       showHeader();
-      historyManager.initialize().then(() => {
-        setHistory(historyManager.getAllHistory());
+      showTabBar();
+      downloadManager.initialize().then(() => {
+        const allDownloads = downloadManager.getAllDownloads();
+        setDownloads(new Set(allDownloads.map((d) => d.id)));
       });
-    }, [showHeader]),
+    }, [showHeader, showTabBar]),
   );
-
-  const displayAudios = filter === "downloaded"
-    ? audios.filter((a) => downloads.has(a.$id))
-    : audios;
 
   const switchMode = (newMode: AudioMode) => {
     if (newMode === mode) return;
@@ -540,13 +527,13 @@ export default function AudiosScreen() {
     return MODES.find((mode) => mode.key === m)?.label || "Tilawat";
   };
 
-  const miniPlayerPadding = currentTrack ? 132 : 32;
+  const miniPlayerPadding = currentTrack ? 216 : 152;
 
   if (mode === null) return null;
 
   return (
     <View className="flex-1 bg-[#fcfaf5]">
-      <StatusBar barStyle="light-content" />
+      <StatusBar barStyle="dark-content" />
 
       {/* Mode Dropdown Modal */}
       <Modal
@@ -564,9 +551,7 @@ export default function AudiosScreen() {
                     key={m.key}
                     onPress={() => switchMode(m.key)}
                     className={`px-4 py-3 flex-row items-center justify-between ${
-                      index < MODES.length - 1
-                        ? "border-b border-black/10"
-                        : ""
+                      index < MODES.length - 1 ? "border-b border-black/10" : ""
                     } ${mode === m.key ? "bg-primary/20" : ""}`}
                     style={{ minWidth: 140 }}
                   >
@@ -597,14 +582,9 @@ export default function AudiosScreen() {
         style={[headerAnimatedStyle]}
         className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
-        {/* Header with Logo, Search, and Mode Selector */}
+        {/* Header with Search and Mode Selector */}
         <View className="px-4 pb-3 pt-14">
           <View className="flex-row items-center gap-3">
-            <Image
-              source={require("@/assets/images/icon.png")}
-              style={{ width: 32, height: 32 }}
-              contentFit="contain"
-            />
             <View className="flex-1 flex-row items-center bg-white rounded-xl px-3 gap-2">
               <MaterialIcons name="search" size={20} color="#525252" />
               <TextInput
@@ -628,27 +608,13 @@ export default function AudiosScreen() {
               )}
             </View>
 
-            <TouchableOpacity
-              onPress={handleShuffle}
-              className={`h-11 w-11 items-center justify-center rounded-xl ${
-                isShuffled ? "bg-primary/20" : "bg-white"
-              }`}
-              accessibilityLabel="Shuffle list"
-            >
-              <MaterialIcons
-                name="shuffle"
-                size={20}
-                color={isShuffled ? colors.primary.light : "#a3a3a3"}
-              />
-            </TouchableOpacity>
-
             {/* Mode Selector Button */}
             <TouchableOpacity
               onPress={() => setShowModeMenu(!showModeMenu)}
-              className="bg-primary px-4 py-2.5 rounded-xl flex-row items-center gap-2"
+              className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
               accessibilityLabel="Select mode"
             >
-              <Text className="text-sm font-semibold text-[#17130b]">
+              <Text className="text-sm font-semibold text-white">
                 {getModeLabel(mode)}
               </Text>
               <MaterialIcons
@@ -656,7 +622,7 @@ export default function AudiosScreen() {
                   showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
                 }
                 size={20}
-                color="#a4772f"
+                color="#ffffff"
               />
             </TouchableOpacity>
           </View>
@@ -688,115 +654,22 @@ export default function AudiosScreen() {
         </View>
       ) : (
         <Animated.FlatList
-          data={displayAudios}
+          data={audios}
           keyExtractor={(item) => item.$id}
           renderItem={renderItem}
           onScroll={handleScroll}
           scrollEventThrottle={16}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListHeaderComponent={
-            <View>
-              {/* Filter chips */}
-              <View className="flex-row gap-2 px-4 pb-2">
-                <TouchableOpacity
-                  onPress={() => setFilter("all")}
-                  className={`rounded-full px-4 py-1.5 ${
-                    filter === "all" ? "bg-gold-500/20" : "bg-black/5"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-medium ${
-                      filter === "all" ? "text-gold-400" : "text-[#17130b]/70"
-                    }`}
-                  >
-                    All
-                  </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  onPress={() => setFilter("downloaded")}
-                  className={`rounded-full px-4 py-1.5 ${
-                    filter === "downloaded" ? "bg-gold-500/20" : "bg-black/5"
-                  }`}
-                >
-                  <Text
-                    className={`text-sm font-medium ${
-                      filter === "downloaded" ? "text-gold-400" : "text-[#17130b]/70"
-                    }`}
-                  >
-                    Downloaded
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Recently Played */}
-              {history.length > 0 && (
-                <View className="mb-4">
-                  <Text className="px-4 pb-2 text-sm font-semibold text-[#17130b]/60 uppercase tracking-wider">
-                    Recently Played
-                  </Text>
-                  <FlatList
-                    data={history.slice(0, 8)}
-                    horizontal
-                    showsHorizontalScrollIndicator={false}
-                    keyExtractor={(item) => `${item.mode}-${item.id}`}
-                    contentContainerClassName="px-4 gap-3"
-                    renderItem={({ item: h }) => {
-                      const isCurrent = currentTrack?.id === h.id && isBrowsePlaying;
-                      const thumb = h.thumbnail || "https://img.youtube.com/vi/default/mqdefault.jpg";
-                      return (
-                        <TouchableOpacity
-                          onPress={() => {
-                            playTrack(
-                              {
-                                id: h.id,
-                                title: h.title,
-                                duration: h.duration,
-                                fileId: h.fileId,
-                                thumbnail: h.thumbnail ?? null,
-                                youtubeId: "",
-                                uploader: null,
-                              },
-                              h.mode as AudioMode,
-                            );
-                          }}
-                          className="w-32"
-                        >
-                          <View>
-                            <Image
-                              source={{ uri: thumb }}
-                              style={{ width: 128, height: 72, borderRadius: 8 }}
-                              contentFit="cover"
-                            />
-                            {isCurrent && (
-                              <View className="absolute inset-0 items-center justify-center bg-black/10 rounded-lg">
-                                <MaterialIcons name="equalizer" size={22} color={colors.primary.light} />
-                              </View>
-                            )}
-                          </View>
-                          <Text className="mt-1.5 text-xs font-medium text-[#17130b]" numberOfLines={1}>
-                            {h.title}
-                          </Text>
-                          <Text className="text-[10px] text-[#8b8375]">
-                            {formatPlayedAt(h.playedAt)}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    }}
-                  />
-                </View>
-              )}
-            </View>
-          }
           ListFooterComponent={renderFooter}
           ListEmptyComponent={
             <View className="items-center justify-center py-16">
-              <MaterialIcons name="search-off" size={48} color="#525252" />
+              <MaterialIcons name="search-off" size={48} color="#8b8375" />
               <Text className="mt-3 text-[#8b8375]">No audios found</Text>
             </View>
           }
           contentContainerStyle={{
-            paddingTop: 101,
+            paddingTop: 116,
             paddingBottom: miniPlayerPadding,
           }}
           showsVerticalScrollIndicator={false}
@@ -804,6 +677,62 @@ export default function AudiosScreen() {
       )}
 
       <MiniPlayer />
+
+      {/* Shuffle FAB */}
+      {!loading && !error && !showTooltip && audios.length > 0 && (
+        <View
+          style={{
+            position: "absolute",
+            right: 20,
+            bottom: (currentTrack ? 138 : 72) + insets.bottom,
+            zIndex: 60,
+            elevation: 20,
+          }}
+          pointerEvents="box-none"
+        >
+          <TouchableOpacity
+            onPress={() => {
+              void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+              handleShuffle();
+            }}
+            activeOpacity={0.88}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isShuffled ? "Turn shuffle off" : "Shuffle list"
+            }
+            accessibilityState={{ selected: isShuffled }}
+            className="rounded-full bg-amber-700 border border-amber-500/40"
+            style={{
+              shadowColor: "#92400e",
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.32,
+              shadowRadius: 12,
+              elevation: 10,
+            }}
+          >
+            <LinearGradient
+              colors={
+                isShuffled ? ["#92400e", "#78350f"] : ["#d97706", "#b45309"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ borderRadius: 999 }}
+            >
+              <View className="h-14 flex-row items-center gap-2 px-5">
+                <Ionicons name="shuffle" size={21} color="#ffffff" />
+                <Text className="text-sm font-semibold tracking-wide text-white">
+                  {isShuffled ? "Shuffle On" : "Shuffle"}
+                </Text>
+                {isShuffled && (
+                  <View className="ml-0.5 h-4 w-4 items-center justify-center rounded-full bg-white/25">
+                    <Ionicons name="checkmark" size={11} color="#ffffff" />
+                  </View>
+                )}
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {/* First-time Tooltip */}
       {showTooltip && (

@@ -8,6 +8,7 @@ export interface HistoryEntry {
   fileId: string;
   thumbnail?: string | null;
   mode: AudioMode;
+  youtubeId?: string;
   playedAt: number;
   source: "browse" | "downloads";
 }
@@ -15,7 +16,10 @@ export interface HistoryEntry {
 const HISTORY_KEY = "@live_quran_history";
 const MAX_HISTORY_ITEMS = 100;
 
-function isSameEntry(a: Pick<HistoryEntry, "id" | "mode">, b: Pick<HistoryEntry, "id" | "mode">) {
+function isSameEntry(
+  a: Pick<HistoryEntry, "id" | "mode">,
+  b: Pick<HistoryEntry, "id" | "mode">,
+) {
   return a.id === b.id && a.mode === b.mode;
 }
 

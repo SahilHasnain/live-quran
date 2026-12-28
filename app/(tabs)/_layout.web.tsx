@@ -1,13 +1,42 @@
 import { HeaderVisibilityProvider } from "@/contexts/HeaderVisibilityContext";
 import { TabBarVisibilityProvider } from "@/contexts/TabBarVisibilityContext";
-import { MaterialIcons } from "@expo/vector-icons";
-import { Slot, usePathname, useRouter } from "expo-router";
-import React, { useEffect, useState } from "react";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
+import { Slot, usePathname, useRouter, type Href } from "expo-router";
+import React, { useEffect, useState, type ComponentProps } from "react";
 import { Pressable, Text, View } from "react-native";
 
-const NAV_ITEMS = [
-  { href: "/listen", label: "Listen", icon: "headphones" as const },
-  { href: "/live", label: "Live", icon: "radio" as const },
+type IoniconName = ComponentProps<typeof Ionicons>["name"];
+
+const NAV_ITEMS: {
+  href: string;
+  label: string;
+  icon: IoniconName;
+  iconOutline: IoniconName;
+}[] = [
+  {
+    href: "/listen",
+    label: "Browse",
+    icon: "book",
+    iconOutline: "book-outline",
+  },
+  {
+    href: "/live",
+    label: "Live",
+    icon: "radio",
+    iconOutline: "radio-outline",
+  },
+  {
+    href: "/history",
+    label: "History",
+    icon: "menu",
+    iconOutline: "menu-outline",
+  },
+  {
+    href: "/downloads",
+    label: "Downloads",
+    icon: "download",
+    iconOutline: "download-outline",
+  },
 ];
 
 const SIDEBAR_COLLAPSED_KEY = "live-quran:web-sidebar-collapsed";
@@ -44,7 +73,7 @@ export default function TabLayoutWeb() {
 
           <View className="flex-1 flex-row px-6 py-6">
             <View
-                className={`mr-6 overflow-hidden rounded-[28px] border border-black/10 bg-white/90 ${
+              className={`mr-6 overflow-hidden rounded-[28px] border border-black/10 bg-white/90 ${
                 isSidebarCollapsed ? "w-[96px]" : "w-[280px]"
               }`}
             >
@@ -55,11 +84,11 @@ export default function TabLayoutWeb() {
               >
                 <View className="mb-4 flex-row items-center justify-between">
                   <View className="h-12 w-12 items-center justify-center rounded-2xl bg-gold-500/15">
-                    <MaterialIcons name="headphones" size={26} color="#a4772f" />
+                    <Ionicons name="book" size={24} color="#a4772f" />
                   </View>
                   <Pressable
                     onPress={toggleSidebar}
-                     className="h-10 w-10 items-center justify-center rounded-xl bg-black/5"
+                    className="h-10 w-10 items-center justify-center rounded-xl bg-black/5"
                   >
                     <MaterialIcons
                       name={
@@ -68,16 +97,20 @@ export default function TabLayoutWeb() {
                           : "keyboard-double-arrow-left"
                       }
                       size={20}
-                       color="#665f52"
+                      color="#665f52"
                     />
                   </Pressable>
                 </View>
                 {!isSidebarCollapsed && (
-                  <Text className="text-2xl font-bold text-[#17130b]">Quran Audio</Text>
+                  <Text className="text-2xl font-bold text-[#17130b]">
+                    Quran Audio
+                  </Text>
                 )}
               </View>
 
-              <View className={`${isSidebarCollapsed ? "px-2 py-4" : "px-4 py-4"}`}>
+              <View
+                className={`${isSidebarCollapsed ? "px-2 py-4" : "px-4 py-4"}`}
+              >
                 {NAV_ITEMS.map((item) => {
                   const isActive =
                     pathname === item.href ||
@@ -86,9 +119,11 @@ export default function TabLayoutWeb() {
                   return (
                     <Pressable
                       key={item.href}
-                      onPress={() => router.push(item.href)}
+                      onPress={() => router.push(item.href as Href)}
                       className={`mb-2 flex-row items-center rounded-2xl ${
-                        isSidebarCollapsed ? "justify-center px-2 py-3" : "px-4 py-4"
+                        isSidebarCollapsed
+                          ? "justify-center px-2 py-3"
+                          : "px-4 py-4"
                       } ${
                         isActive
                           ? "bg-gold-500/15 border border-gold-400/30"
@@ -98,19 +133,19 @@ export default function TabLayoutWeb() {
                       <View
                         className={`items-center justify-center rounded-xl ${
                           isSidebarCollapsed ? "h-12 w-12" : "mr-4 h-11 w-11"
-                         } ${isActive ? "bg-gold-400/15" : "bg-black/5"}`}
+                        } ${isActive ? "bg-gold-400/15" : "bg-black/5"}`}
                       >
-                        <MaterialIcons
-                          name={item.icon}
+                        <Ionicons
+                          name={isActive ? item.icon : item.iconOutline}
                           size={22}
-                           color={isActive ? "#a4772f" : "#8b8375"}
+                          color={isActive ? "#a4772f" : "#8b8375"}
                         />
                       </View>
                       {!isSidebarCollapsed && (
                         <View className="flex-1">
                           <Text
                             className={`text-base font-semibold ${
-                             isActive ? "text-[#17130b]" : "text-[#665f52]"
+                              isActive ? "text-[#17130b]" : "text-[#665f52]"
                             }`}
                           >
                             {item.label}
@@ -123,7 +158,7 @@ export default function TabLayoutWeb() {
               </View>
             </View>
 
-             <View className="flex-1 overflow-hidden rounded-[32px] border border-black/10 bg-white/70">
+            <View className="flex-1 overflow-hidden rounded-[32px] border border-black/10 bg-white/70">
               <View style={{ flex: 1 }}>
                 <Slot />
               </View>

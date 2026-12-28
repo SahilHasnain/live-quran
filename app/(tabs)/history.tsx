@@ -4,10 +4,7 @@ import { useHeaderVisibility } from "@/contexts/HeaderVisibilityContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import { formatDuration, type AudioMode } from "@/services/appwrite";
-import {
-  historyManager,
-  type HistoryEntry,
-} from "@/services/historyManager";
+import { historyManager, type HistoryEntry } from "@/services/historyManager";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
@@ -18,7 +15,6 @@ import {
   Modal,
   StatusBar,
   Text,
-  TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
   View,
@@ -34,8 +30,7 @@ const MODE_KEY = "@mode_history";
 
 function formatPlayedAt(timestamp: number) {
   const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now.getTime() - timestamp;
+  const diffMs = Date.now() - timestamp;
   const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
 
   if (diffHours < 1) return "Played recently";
@@ -49,16 +44,17 @@ function formatPlayedAt(timestamp: number) {
 }
 
 export default function HistoryScreen() {
-  const { playTrack, currentTrack, isPlaying, play, pause } = useTrackPlayer();
+  const { playTrack, currentTrack, isBrowsePlaying, play, pauseBrowse } =
+    useTrackPlayer();
   const {
     handleScroll: handleHeaderScroll,
     translateY: headerTranslateY,
     showHeader,
   } = useHeaderVisibility();
-  const { handleScroll: handleTabBarScroll } = useTabBarVisibility();
+  const { handleScroll: handleTabBarScroll, showTabBar } =
+    useTabBarVisibility();
   const [mode, setMode] = useState<AudioMode | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
-  const [searchQuery, setSearchQuery] = useState("");
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
@@ -66,7 +62,6 @@ export default function HistoryScreen() {
   );
 
   const loadHistory = useCallback(async () => {
-    setLoading(true);
     await historyManager.initialize();
     setHistory(historyManager.getAllHistory());
     setLoading(false);
@@ -78,28 +73,18 @@ export default function HistoryScreen() {
     });
   }, []);
 
-  useEffect(() => {
-    loadHistory();
-  }, [loadHistory]);
-
   useFocusEffect(
     useCallback(() => {
       showHeader();
-      loadHistory();
-    }, [showHeader, loadHistory]),
+      showTabBar();
+      void loadHistory();
+    }, [showHeader, showTabBar, loadHistory]),
   );
 
   const filteredHistory = useMemo(() => {
     const selectedMode = mode ?? "tilawat";
-    const query = searchQuery.trim().toLowerCase();
-
-    return history.filter((item) => {
-      const matchesMode = item.mode === selectedMode;
-      const matchesSearch =
-        query.length === 0 || item.title.toLowerCase().includes(query);
-      return matchesMode && matchesSearch;
-    });
-  }, [history, mode, searchQuery]);
+    return history.filter((item) => item.mode === selectedMode);
+  }, [history, mode]);
 
   useEffect(() => {
     if (filteredHistory.length === 0) {
@@ -135,33 +120,28 @@ export default function HistoryScreen() {
     if (newMode === mode) return;
     setMode(newMode);
     AsyncStorage.setItem(MODE_KEY, newMode);
-    setSearchQuery("");
     setShowModeMenu(false);
   };
 
-  const clearSearch = () => {
-    setSearchQuery("");
-  };
-
   const handlePlay = (item: HistoryEntry) => {
-    if (currentTrack?.id === item.id && isPlaying) {
-      pause();
+    if (currentTrack?.id === item.id && isBrowsePlaying) {
+      void pauseBrowse();
       return;
     }
 
-    if (currentTrack?.id === item.id && !isPlaying) {
-      play();
+    if (currentTrack?.id === item.id && !isBrowsePlaying) {
+      void play();
       return;
     }
 
-    playTrack(
+    void playTrack(
       {
         id: item.id,
         title: item.title,
         duration: item.duration,
         fileId: item.fileId,
         thumbnail: item.thumbnail || null,
-        youtubeId: "",
+        youtubeId: item.youtubeId || "",
         uploader: null,
       },
       item.mode,
@@ -181,13 +161,13 @@ export default function HistoryScreen() {
     return MODES.find((item) => item.key === m)?.label || "Tilawat";
   };
 
-  const miniPlayerPadding = currentTrack ? 132 : 32;
+  const miniPlayerPadding = currentTrack ? 170 : 100;
 
   if (mode === null) return null;
 
   return (
-    <View className="flex-1 bg-[#0a0e1c]">
-      <StatusBar barStyle="light-content" />
+    <View className="flex-1 bg-[#fcfaf5]">
+      <StatusBar barStyle="dark-content" />
 
       <Modal
         visible={showModeMenu}
@@ -196,23 +176,21 @@ export default function HistoryScreen() {
         onRequestClose={() => setShowModeMenu(false)}
       >
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
-          <View className="flex-1 bg-black/50">
+          <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[72px] right-4 bg-[#131b2e] rounded-xl overflow-hidden shadow-lg border border-neutral-800">
+              <View className="absolute top-[104px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
                 {MODES.map((item, index) => (
                   <TouchableOpacity
                     key={item.key}
                     onPress={() => switchMode(item.key)}
                     className={`px-4 py-3 flex-row items-center justify-between ${
-                      index < MODES.length - 1
-                        ? "border-b border-neutral-800"
-                        : ""
+                      index < MODES.length - 1 ? "border-b border-black/10" : ""
                     } ${mode === item.key ? "bg-primary/20" : ""}`}
                     style={{ minWidth: 140 }}
                   >
                     <Text
                       className={`font-medium ${
-                        mode === item.key ? "text-primary-light" : "text-white"
+                        mode === item.key ? "text-gold-600" : "text-[#17130b]"
                       }`}
                     >
                       {item.label}
@@ -221,7 +199,7 @@ export default function HistoryScreen() {
                       <MaterialIcons
                         name="check"
                         size={18}
-                        color={colors.primary.light}
+                        color={colors.primary.dark}
                       />
                     )}
                   </TouchableOpacity>
@@ -234,41 +212,17 @@ export default function HistoryScreen() {
 
       <Animated.View
         style={[headerAnimatedStyle]}
-        className="absolute top-0 left-0 right-0 z-50 bg-[#0a0e1c]"
+        className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
         <View className="px-4 pb-3 pt-14">
-          <View className="flex-row items-center gap-3">
-            <Image
-              source={require("@/assets/images/icon.png")}
-              style={{ width: 32, height: 32 }}
-              contentFit="contain"
-            />
-            <View className="flex-1 flex-row items-center bg-[#131b2e] rounded-xl px-3 gap-2">
-              <MaterialIcons name="search" size={20} color="#525252" />
-              <TextInput
-                value={searchQuery}
-                onChangeText={setSearchQuery}
-                placeholder="Search history..."
-                placeholderTextColor="#525252"
-                className="flex-1 py-3 text-sm text-white"
-                autoCapitalize="none"
-                autoCorrect={false}
-                returnKeyType="search"
-                accessibilityLabel="Search history"
-              />
-              {searchQuery.length > 0 && (
-                <TouchableOpacity
-                  onPress={clearSearch}
-                  accessibilityLabel="Clear search"
-                >
-                  <MaterialIcons name="close" size={18} color="#525252" />
-                </TouchableOpacity>
-              )}
-            </View>
+          <View className="flex-row items-center justify-between gap-3">
+            <Text className="text-lg font-semibold text-[#17130b]">
+              Recently Played
+            </Text>
 
             <TouchableOpacity
               onPress={() => setShowModeMenu(!showModeMenu)}
-              className="bg-primary px-4 py-2.5 rounded-xl flex-row items-center gap-2"
+              className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
               accessibilityLabel="Select mode"
             >
               <Text className="text-sm font-semibold text-white">
@@ -279,15 +233,9 @@ export default function HistoryScreen() {
                   showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
                 }
                 size={20}
-                color="white"
+                color="#ffffff"
               />
             </TouchableOpacity>
-          </View>
-
-          <View className="px-1 mt-3">
-            <Text className="text-lg font-semibold text-white">
-              Recently Played
-            </Text>
           </View>
         </View>
       </Animated.View>
@@ -297,8 +245,8 @@ export default function HistoryScreen() {
           className="items-center justify-center flex-1"
           style={{ paddingTop: 120 }}
         >
-          <ActivityIndicator size="large" color={colors.primary.light} />
-          <Text className="mt-3 text-neutral-400">Loading history...</Text>
+          <ActivityIndicator size="large" color={colors.primary.dark} />
+          <Text className="mt-3 text-[#8b8375]">Loading history...</Text>
         </View>
       ) : (
         <Animated.FlatList
@@ -308,17 +256,18 @@ export default function HistoryScreen() {
           scrollEventThrottle={16}
           ListEmptyComponent={
             <View className="items-center justify-center py-16">
-              <MaterialIcons name="history" size={64} color="#525252" />
-              <Text className="mt-4 text-lg font-medium text-neutral-500">
+              <MaterialIcons name="history" size={64} color="#8b8375" />
+              <Text className="mt-4 text-lg font-medium text-[#665f52]">
                 No history yet
               </Text>
-              <Text className="px-8 mt-2 text-center text-neutral-600">
+              <Text className="px-8 mt-2 text-center text-[#8b8375]">
                 Audios you play from Browse or Downloads will appear here
               </Text>
             </View>
           }
           renderItem={({ item }) => {
-            const isCurrentlyPlaying = currentTrack?.id === item.id && isPlaying;
+            const isCurrentlyPlaying =
+              currentTrack?.id === item.id && isBrowsePlaying;
             const progressPercent = audioProgress[item.id] ?? 0;
 
             return (
@@ -363,7 +312,7 @@ export default function HistoryScreen() {
                           borderBottomRightRadius: 8,
                         }}
                       >
-                        <View className="absolute inset-0 bg-black/40" />
+                        <View className="absolute inset-0 bg-black/10" />
                         <View
                           className="h-full bg-green-500"
                           style={{ width: `${progressPercent}%` }}
@@ -380,13 +329,13 @@ export default function HistoryScreen() {
                   <View className="flex-1 gap-2 pr-2">
                     <Text
                       className={`text-base font-medium ${
-                        isCurrentlyPlaying ? "text-primary-light" : "text-white"
+                        isCurrentlyPlaying ? "text-gold-600" : "text-[#17130b]"
                       }`}
                       numberOfLines={2}
                     >
                       {item.title}
                     </Text>
-                    <Text className="text-xs text-neutral-500">
+                    <Text className="text-xs text-[#8b8375]">
                       {formatPlayedAt(item.playedAt)}
                     </Text>
                   </View>
@@ -395,7 +344,7 @@ export default function HistoryScreen() {
             );
           }}
           contentContainerStyle={{
-            paddingTop: 130,
+            paddingTop: 120,
             paddingBottom: miniPlayerPadding,
           }}
           showsVerticalScrollIndicator={false}

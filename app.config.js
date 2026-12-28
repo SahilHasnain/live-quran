@@ -8,9 +8,9 @@ const getPackageName = () => {
 };
 
 const getAppName = () => {
-  if (IS_DEV) return "Quranly (Dev)";
-  if (IS_PREVIEW) return "Quranly (Preview)";
-  return "Quranly";
+  if (IS_DEV) return "Quran Audio (Dev)";
+  if (IS_PREVIEW) return "Quran Audio (Preview)";
+  return "Quran Audio";
 };
 
 export default {
@@ -24,9 +24,8 @@ export default {
     userInterfaceStyle: "automatic",
     newArchEnabled: true,
     splash: {
-      image: "./assets/images/icon.png",
+      image: "./assets/images/quran-bg-v3.png",
       resizeMode: "contain",
-      backgroundColor: "#000000",
     },
     ios: {
       supportsTablet: true,
@@ -67,7 +66,7 @@ export default {
     },
     extra: {
       eas: {
-        "projectId": "b600580f-4278-4000-a60a-aef1086892c1"
+        projectId: "b600580f-4278-4000-a60a-aef1086892c1",
       },
     },
   },

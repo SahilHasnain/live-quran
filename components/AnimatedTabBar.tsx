@@ -48,70 +48,75 @@ export function AnimatedTabBar({
         animatedStyle,
       ]}
     >
-      {state.routes.filter((route) => {
-        const { options } = descriptors[route.key];
-        return options.tabBarIcon;
-      }).map((route, index) => {
-        const { options } = descriptors[route.key];
-        const label =
-          options.tabBarLabel !== undefined
-            ? options.tabBarLabel
-            : options.title !== undefined
-              ? options.title
-              : route.name;
+      {state.routes
+        .map((route, routeIndex) => ({ route, routeIndex }))
+        .filter(({ route }) => {
+          const { options } = descriptors[route.key];
+          return Boolean(options.tabBarIcon);
+        })
+        .map(({ route, routeIndex }) => {
+          const { options } = descriptors[route.key];
+          const label =
+            options.tabBarLabel !== undefined
+              ? options.tabBarLabel
+              : options.title !== undefined
+                ? options.title
+                : route.name;
 
-        const isFocused = state.index === index;
+          const isFocused = state.index === routeIndex;
 
-        const onPress = () => {
-          const event = navigation.emit({
-            type: "tabPress",
-            target: route.key,
-            canPreventDefault: true,
-          });
+          const onPress = () => {
+            const event = navigation.emit({
+              type: "tabPress",
+              target: route.key,
+              canPreventDefault: true,
+            });
 
-          if (!isFocused && !event.defaultPrevented) {
-            navigation.navigate(route.name, route.params);
-          }
-        };
+            if (!isFocused && !event.defaultPrevented) {
+              navigation.navigate(route.name, route.params);
+            }
+          };
 
-        const icon = options.tabBarIcon
-          ? options.tabBarIcon({
-              focused: isFocused,
-              color: isFocused ? colors.primary.DEFAULT : colors.text.muted,
-              size: 24,
-            })
-          : null;
+          const icon = options.tabBarIcon
+            ? options.tabBarIcon({
+                focused: isFocused,
+                color: isFocused ? colors.primary.DEFAULT : colors.text.muted,
+                size: 24,
+              })
+            : null;
 
-        return (
-          <TouchableOpacity
-            key={route.key}
-            accessibilityRole="button"
-            accessibilityState={isFocused ? { selected: true } : {}}
-            accessibilityLabel={options.tabBarAccessibilityLabel}
-            onPress={onPress}
-            style={{
-              flex: 1,
-              alignItems: "center",
-              justifyContent: "center",
-              paddingTop: 8,
-            }}
-          >
-            <View style={{ alignItems: "center" }}>
-              {icon}
-              <Text
-                style={{
-                  color: isFocused ? colors.primary.DEFAULT : colors.text.muted,
-                  fontSize: 11,
-                  fontWeight: "600",
-                  marginTop: 4,
-                }}
-              >
-                {typeof label === "string" ? label : ""}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        );
-      })}
+          return (
+            <TouchableOpacity
+              key={route.key}
+              accessibilityRole="button"
+              accessibilityState={isFocused ? { selected: true } : {}}
+              accessibilityLabel={options.tabBarAccessibilityLabel}
+              onPress={onPress}
+              style={{
+                flex: 1,
+                alignItems: "center",
+                justifyContent: "center",
+                paddingTop: 8,
+              }}
+            >
+              <View style={{ alignItems: "center" }}>
+                {icon}
+                <Text
+                  style={{
+                    color: isFocused
+                      ? colors.primary.DEFAULT
+                      : colors.text.muted,
+                    fontSize: 11,
+                    fontWeight: "600",
+                    marginTop: 4,
+                  }}
+                >
+                  {typeof label === "string" ? label : ""}
+                </Text>
+              </View>
+            </TouchableOpacity>
+          );
+        })}
     </Animated.View>
   );
 }
