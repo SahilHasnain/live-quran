@@ -3,7 +3,13 @@ import { colors } from "@/constants/theme";
 import { useHeaderVisibility } from "@/contexts/HeaderVisibilityContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
-import { formatDuration, type AudioMode } from "@/services/appwrite";
+import {
+  formatDuration,
+  getAudioViewUrl,
+  getThumbnailUrl,
+  type AudioMode,
+} from "@/services/appwrite";
+import { downloadManager } from "@/services/downloadManager";
 import { historyManager, type HistoryEntry } from "@/services/historyManager";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -12,9 +18,12 @@ import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
+  Platform,
   StatusBar,
   Text,
+  ToastAndroid,
   TouchableOpacity,
   TouchableWithoutFeedback,
   View,
@@ -60,10 +69,14 @@ export default function HistoryScreen() {
   const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
     {},
   );
+  const [downloads, setDownloads] = useState<Set<string>>(new Set());
+  const [downloading, setDownloading] = useState<Set<string>>(new Set());
 
   const loadHistory = useCallback(async () => {
     await historyManager.initialize();
     setHistory(historyManager.getAllHistory());
+    await downloadManager.initialize();
+    setDownloads(new Set(downloadManager.getAllDownloads().map((d) => d.id)));
     setLoading(false);
   }, []);
 
@@ -148,6 +161,69 @@ export default function HistoryScreen() {
     );
   };
 
+  const handleDownload = async (item: HistoryEntry) => {
+    if (
+      downloading.has(item.id) ||
+      downloads.has(item.id) ||
+      item.fileId.startsWith("file://")
+    ) {
+      return;
+    }
+
+    try {
+      setDownloading((prev) => new Set(prev).add(item.id));
+      const audioUrl = getAudioViewUrl(item.fileId, item.mode);
+      const result = await downloadManager.downloadAudio(
+        item.id,
+        item.title,
+        item.duration,
+        audioUrl,
+        item.mode,
+        item.thumbnail ||
+          (item.youtubeId ? getThumbnailUrl(item.youtubeId) : undefined),
+      );
+
+      if (result) {
+        setDownloads((prev) => new Set(prev).add(item.id));
+        if (Platform.OS === "android") {
+          ToastAndroid.show(
+            "Audio downloaded successfully!",
+            ToastAndroid.SHORT,
+          );
+        }
+      } else if (Platform.OS === "android") {
+        ToastAndroid.show(
+          "Sorry, download failed. Please try again.",
+          ToastAndroid.SHORT,
+        );
+      } else {
+        Alert.alert(
+          "Download failed",
+          "Sorry, we could not download this audio. Please try again.",
+        );
+      }
+    } catch (error) {
+      console.error("[History] Download error:", error);
+      if (Platform.OS === "android") {
+        ToastAndroid.show(
+          "Sorry, download failed. Please try again.",
+          ToastAndroid.SHORT,
+        );
+      } else {
+        Alert.alert(
+          "Download failed",
+          "Sorry, we could not download this audio. Please try again.",
+        );
+      }
+    } finally {
+      setDownloading((prev) => {
+        const next = new Set(prev);
+        next.delete(item.id);
+        return next;
+      });
+    }
+  };
+
   const handleScroll = (event: any) => {
     handleHeaderScroll(event);
     handleTabBarScroll(event);
@@ -216,9 +292,7 @@ export default function HistoryScreen() {
       >
         <View className="px-4 pb-3 pt-14">
           <View className="flex-row items-center justify-between gap-3">
-            <Text className="text-lg font-semibold text-[#17130b]">
-              Recently Played
-            </Text>
+            <Text className="text-2xl font-bold text-[#17130b]">History</Text>
 
             <TouchableOpacity
               onPress={() => setShowModeMenu(!showModeMenu)}
@@ -269,13 +343,16 @@ export default function HistoryScreen() {
             const isCurrentlyPlaying =
               currentTrack?.id === item.id && isBrowsePlaying;
             const progressPercent = audioProgress[item.id] ?? 0;
+            const isDownloaded =
+              downloads.has(item.id) || item.fileId.startsWith("file://");
+            const isDownloading = downloading.has(item.id);
 
             return (
               <View className="px-4 py-2">
                 <TouchableOpacity
                   onPress={() => handlePlay(item)}
                   activeOpacity={0.7}
-                  className="flex-row items-start gap-4"
+                  className="flex-row items-start gap-3"
                 >
                   <View>
                     <Image
@@ -314,7 +391,7 @@ export default function HistoryScreen() {
                       >
                         <View className="absolute inset-0 bg-black/10" />
                         <View
-                          className="h-full bg-green-500"
+                          className="h-full bg-amber-700"
                           style={{ width: `${progressPercent}%` }}
                         />
                       </View>
@@ -326,7 +403,7 @@ export default function HistoryScreen() {
                     </View>
                   </View>
 
-                  <View className="flex-1 gap-2 pr-2">
+                  <View className="flex-1 gap-2">
                     <Text
                       className={`text-base font-medium ${
                         isCurrentlyPlaying ? "text-gold-600" : "text-[#17130b]"
@@ -338,6 +415,35 @@ export default function HistoryScreen() {
                     <Text className="text-xs text-[#8b8375]">
                       {formatPlayedAt(item.playedAt)}
                     </Text>
+                  </View>
+
+                  <View className="self-center">
+                    {isDownloading ? (
+                      <View className="items-center justify-center w-10 h-10">
+                        <ActivityIndicator size="small" color="#b45309" />
+                      </View>
+                    ) : isDownloaded ? (
+                      <View className="items-center justify-center w-10 h-10">
+                        <MaterialIcons
+                          name="check-circle"
+                          size={24}
+                          color="#b45309"
+                        />
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        onPress={() => void handleDownload(item)}
+                        className="items-center justify-center w-10 h-10 rounded-full bg-amber-700/10 border border-amber-700/20"
+                        accessibilityRole="button"
+                        accessibilityLabel="Download audio"
+                      >
+                        <MaterialIcons
+                          name="download"
+                          size={22}
+                          color="#b45309"
+                        />
+                      </TouchableOpacity>
+                    )}
                   </View>
                 </TouchableOpacity>
               </View>

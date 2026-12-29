@@ -162,7 +162,7 @@ function SwipeableDownloadCard({
                   >
                     <View className="absolute inset-0 bg-black/10" />
                     <View
-                      className="h-full bg-green-500"
+                      className="h-full bg-amber-700"
                       style={{ width: `${progressPercent}%` }}
                     />
                   </View>

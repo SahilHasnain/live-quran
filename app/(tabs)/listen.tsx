@@ -42,7 +42,6 @@ const MODES: { key: AudioMode; label: string }[] = [
   { key: "translation", label: "Translation" },
   { key: "tafseer", label: "Tafseer" },
 ];
-const TOOLTIP_KEY = "@browse_download_tooltip_shown";
 const MODE_KEY = "@mode_browse";
 
 function shuffleArray<T>(items: T[]): T[] {
@@ -84,8 +83,6 @@ export default function AudiosScreen() {
   const [downloads, setDownloads] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
   const [showModeMenu, setShowModeMenu] = useState(false);
-  const [longPressedItem, setLongPressedItem] = useState<string | null>(null);
-  const [showTooltip, setShowTooltip] = useState(false);
   const [isShuffled, setIsShuffled] = useState(false);
   const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
     {},
@@ -129,7 +126,7 @@ export default function AudiosScreen() {
     );
   }, [isBrowseEnded]);
 
-  // Initialize download manager, load persisted mode, and check tooltip
+  // Initialize download manager and load persisted mode
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY).then((saved) => {
       setMode((saved as AudioMode) || "tilawat");
@@ -138,18 +135,6 @@ export default function AudiosScreen() {
     downloadManager.initialize().then(() => {
       const allDownloads = downloadManager.getAllDownloads();
       setDownloads(new Set(allDownloads.map((d) => d.id)));
-    });
-
-    // Check if tooltip has been shown
-    AsyncStorage.getItem(TOOLTIP_KEY).then((value) => {
-      if (!value) {
-        setShowTooltip(true);
-        // Auto-hide after 5 seconds
-        setTimeout(() => {
-          setShowTooltip(false);
-          AsyncStorage.setItem(TOOLTIP_KEY, "true");
-        }, 5000);
-      }
     });
   }, []);
 
@@ -385,35 +370,11 @@ export default function AudiosScreen() {
     const isCurrentlyPlaying = currentTrack?.id === item.$id && isBrowsePlaying;
     const isDownloaded = downloads.has(item.$id);
     const isDownloading = downloading.has(item.$id);
-    const showDownloadButton = longPressedItem === item.$id;
     const progressPercent = audioProgress[item.$id] ?? 0;
-
-    const handleLongPress = () => {
-      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-      setLongPressedItem(item.$id);
-
-      // Hide tooltip if showing
-      if (showTooltip) {
-        setShowTooltip(false);
-        AsyncStorage.setItem(TOOLTIP_KEY, "true");
-      }
-    };
-
-    const handlePressOut = () => {
-      // Keep button visible for a moment after release
-      setTimeout(() => {
-        setLongPressedItem(null);
-      }, 2000);
-    };
 
     return (
       <View className="px-4 py-2">
-        <Pressable
-          onPress={() => handlePlay(item)}
-          onLongPress={handleLongPress}
-          onPressOut={handlePressOut}
-          delayLongPress={500}
-        >
+        <Pressable onPress={() => handlePlay(item)}>
           <View className="flex-row items-center gap-4">
             {/* Thumbnail */}
             <View>
@@ -449,12 +410,12 @@ export default function AudiosScreen() {
                 >
                   <View className="absolute inset-0 bg-black/10" />
                   <View
-                    className="h-full bg-green-500"
+                    className="h-full bg-amber-700"
                     style={{ width: `${progressPercent}%` }}
                   />
                 </View>
               )}
-              <View className="absolute bottom-1 right-1 bg-black/80 px-1.5 py-0.5 rounded">
+              <View className="absolute bottom-1 right-1 rounded bg-white/90 px-1.5 py-0.5">
                 <Text className="text-xs font-semibold text-[#17130b]">
                   {formatDuration(item.duration)}
                 </Text>
@@ -462,7 +423,7 @@ export default function AudiosScreen() {
             </View>
 
             {/* Text Content */}
-            <View className="flex-1 justify-center gap-1.5 pr-12">
+            <View className="flex-1 justify-start gap-1.5 pr-12">
               <Text
                 className={`text-base font-medium ${isCurrentlyPlaying ? "text-primary-light" : "text-[#17130b]"}`}
                 numberOfLines={2}
@@ -471,43 +432,34 @@ export default function AudiosScreen() {
               </Text>
             </View>
 
-            {/* Download Button - Only show when long-pressed or downloading */}
-            {(showDownloadButton || isDownloading) && (
-              <View
-                className="absolute right-0 top-1/2"
-                style={{ transform: [{ translateY: -20 }] }}
-              >
-                {isDownloading ? (
-                  <View className="items-center justify-center w-10 h-10">
-                    <MaterialIcons
-                      name="schedule"
-                      size={20}
-                      color={colors.primary.light}
-                    />
-                  </View>
-                ) : isDownloaded ? (
-                  <View className="items-center justify-center w-10 h-10">
-                    <MaterialIcons
-                      name="check-circle"
-                      size={24}
-                      color={colors.primary.light}
-                    />
-                  </View>
-                ) : (
-                  <TouchableOpacity
-                    onPress={() => handleDownload(item)}
-                    className="items-center justify-center w-10 h-10 rounded-full bg-primary/20"
-                    accessibilityLabel="Download audio"
-                  >
-                    <MaterialIcons
-                      name="download"
-                      size={20}
-                      color={colors.primary.light}
-                    />
-                  </TouchableOpacity>
-                )}
-              </View>
-            )}
+            {/* Download Button - Always visible */}
+            <View
+              className="absolute right-0 top-1/2"
+              style={{ transform: [{ translateY: -20 }] }}
+            >
+              {isDownloading ? (
+                <View className="items-center justify-center w-10 h-10">
+                  <MaterialIcons name="schedule" size={20} color="#b45309" />
+                </View>
+              ) : isDownloaded ? (
+                <View className="items-center justify-center w-10 h-10">
+                  <MaterialIcons
+                    name="check-circle"
+                    size={24}
+                    color="#b45309"
+                  />
+                </View>
+              ) : (
+                <TouchableOpacity
+                  onPress={() => handleDownload(item)}
+                  className="items-center justify-center w-10 h-10 rounded-full bg-amber-700/10 border border-amber-700/20"
+                  accessibilityRole="button"
+                  accessibilityLabel="Download audio"
+                >
+                  <MaterialIcons name="download" size={22} color="#b45309" />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
         </Pressable>
       </View>
@@ -585,7 +537,7 @@ export default function AudiosScreen() {
         {/* Header with Search and Mode Selector */}
         <View className="px-4 pb-3 pt-14">
           <View className="flex-row items-center gap-3">
-            <View className="flex-1 flex-row items-center bg-white rounded-xl px-3 gap-2">
+            <View className="flex-1 flex-row items-center bg-white rounded-xl border border-amber-700/30 px-3 gap-2">
               <MaterialIcons name="search" size={20} color="#525252" />
               <TextInput
                 value={searchQuery}
@@ -640,16 +592,25 @@ export default function AudiosScreen() {
         </View>
       ) : error ? (
         <View
-          className="items-center justify-center flex-1 px-6"
+          className="items-center justify-center flex-1 px-8"
           style={{ paddingTop: 80 }}
         >
-          <MaterialIcons name="error-outline" size={48} color="#ef4444" />
-          <Text className="mt-3 text-center text-[#8b8375]">{error}</Text>
+          <View className="h-20 w-20 items-center justify-center rounded-full bg-gold-500/15 border border-gold-500/25">
+            <MaterialIcons name="cloud-off" size={36} color="#b45309" />
+          </View>
+          <Text className="mt-5 text-xl font-bold text-center text-[#17130b]">
+            Sorry, we could not load the audios
+          </Text>
+          <Text className="mt-2 text-sm leading-6 text-center text-[#665f52]">
+            Something went wrong while fetching audios. Please check your
+            internet connection and try again.
+          </Text>
           <TouchableOpacity
             onPress={() => loadAudios()}
-            className="px-6 py-3 mt-4 rounded-full bg-primary"
+            className="px-6 py-3 mt-6 rounded-full bg-amber-700"
+            accessibilityRole="button"
           >
-            <Text className="font-semibold text-[#17130b]">Retry</Text>
+            <Text className="font-semibold text-white">Try Again</Text>
           </TouchableOpacity>
         </View>
       ) : (
@@ -679,7 +640,7 @@ export default function AudiosScreen() {
       <MiniPlayer />
 
       {/* Shuffle FAB */}
-      {!loading && !error && !showTooltip && audios.length > 0 && (
+      {!loading && !error && audios.length > 0 && (
         <View
           style={{
             position: "absolute",
@@ -731,31 +692,6 @@ export default function AudiosScreen() {
               </View>
             </LinearGradient>
           </TouchableOpacity>
-        </View>
-      )}
-
-      {/* First-time Tooltip */}
-      {showTooltip && (
-        <View className="absolute left-0 right-0 px-6 bottom-32">
-          <View className="flex-row items-center gap-3 p-4 shadow-lg bg-primary/95 rounded-xl">
-            <MaterialIcons name="info" size={24} color="#a4772f" />
-            <View className="flex-1">
-              <Text className="text-sm font-semibold text-[#17130b]">
-                Tip: Long press to download
-              </Text>
-              <Text className="mt-1 text-xs text-[#17130b]/80">
-                Press and hold any audio to reveal the download button
-              </Text>
-            </View>
-            <TouchableOpacity
-              onPress={() => {
-                setShowTooltip(false);
-                AsyncStorage.setItem(TOOLTIP_KEY, "true");
-              }}
-            >
-              <MaterialIcons name="close" size={20} color="#a4772f" />
-            </TouchableOpacity>
-          </View>
         </View>
       )}
     </View>

@@ -52,7 +52,7 @@ export default function TabLayout() {
               title: "History",
               tabBarIcon: ({ color, size, focused }) => (
                 <Ionicons
-                  name={focused ? "menu" : "menu-outline"}
+                  name={focused ? "list" : "list-outline"}
                   size={size}
                   color={color}
                 />

@@ -67,12 +67,9 @@ export function MiniPlayer() {
         pointerEvents="box-none"
       >
         <View className="border border-black/10 bg-[#ffffff]/95 px-3.5 py-2.5 shadow-lg">
-          <View
-            className="absolute top-0 left-0 right-0 bg-white/5"
-            style={{ height: 1 }}
-          >
+          <View className="absolute top-0 left-0 right-0 h-0.5 overflow-hidden bg-white/80">
             <View
-              className="h-full bg-green-400/70"
+              className="h-full bg-amber-700"
               style={{ width: `${browseProgressPercent}%` }}
             />
           </View>
@@ -94,7 +91,7 @@ export function MiniPlayer() {
 
               <View className="flex-1 ml-3">
                 <Text
-                   className="text-[13px] font-medium text-[#17130b]"
+                  className="text-[13px] font-medium text-[#17130b]"
                   numberOfLines={1}
                 >
                   {currentTrack.title}
@@ -119,7 +116,7 @@ export function MiniPlayer() {
                 <MaterialIcons
                   name={isBrowsePlaying ? "pause" : "play-arrow"}
                   size={26}
-                   color={colors.primary.dark}
+                  color={colors.primary.dark}
                 />
               )}
             </TouchableOpacity>
@@ -134,7 +131,7 @@ export function MiniPlayer() {
               className="items-center justify-center border rounded-full h-9 w-9 border-black/35 bg-black/30"
               activeOpacity={0.85}
             >
-               <MaterialIcons name="close" size={18} color="#665f52" />
+              <MaterialIcons name="close" size={18} color="#665f52" />
             </TouchableOpacity>
           </View>
         </View>

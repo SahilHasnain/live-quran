@@ -25,6 +25,9 @@ const MODES: { key: QuranMode; label: string }[] = [
   },
 ];
 
+// Live stream is temporarily unavailable while we work on it.
+const LIVE_SERVICE_AVAILABLE = false;
+
 export default function LiveWebScreen() {
   const {
     isLivePlaying,
@@ -83,7 +86,28 @@ export default function LiveWebScreen() {
                   </View>
                 </View>
 
-                {liveError ? (
+                {!LIVE_SERVICE_AVAILABLE ? (
+                  <View className="rounded-[28px] border border-gold-500/25 bg-[#f4efe4] p-6">
+                    <View className="flex-row items-center">
+                      <View className="mr-4 h-12 w-12 items-center justify-center rounded-full bg-gold-500/15">
+                        <MaterialIcons
+                          name="construction"
+                          size={26}
+                          color={colors.primary.dark}
+                        />
+                      </View>
+                      <View className="flex-1">
+                        <Text className="text-lg font-semibold text-[#17130b]">
+                          Service Unavailable
+                        </Text>
+                        <Text className="mt-1 text-sm leading-5 text-[#665f52]">
+                          We are working on this. The live service is currently
+                          unavailable. Please check back soon.
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                ) : liveError ? (
                   <View className="rounded-[28px] border border-red-500/30 bg-red-500/10 p-6">
                     <View className="flex-row items-center">
                       <View className="mr-4 h-12 w-12 items-center justify-center rounded-full bg-red-500/15">
@@ -170,14 +194,18 @@ export default function LiveWebScreen() {
               return (
                 <TouchableOpacity
                   key={mode.key}
-                  onPress={() => void switchMode(mode.key)}
+                  onPress={() => {
+                    if (!LIVE_SERVICE_AVAILABLE) return;
+                    void switchMode(mode.key);
+                  }}
+                  disabled={!LIVE_SERVICE_AVAILABLE}
                   onPressIn={() => setHoveredMode(mode.key)}
                   onPressOut={() => setHoveredMode(null)}
                   className={`mb-4 rounded-[28px] border p-5 ${
                     isActive
                       ? "border-gold-400/40 bg-gold-500/10"
                       : "border-black/10 bg-white"
-                  }`}
+                  } ${!LIVE_SERVICE_AVAILABLE ? "opacity-50" : ""}`}
                 >
                   <View className="flex-row items-start justify-between">
                     <View className="flex-1 pr-4">

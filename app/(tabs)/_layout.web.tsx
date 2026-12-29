@@ -28,8 +28,8 @@ const NAV_ITEMS: {
   {
     href: "/history",
     label: "History",
-    icon: "menu",
-    iconOutline: "menu-outline",
+    icon: "list",
+    iconOutline: "list-outline",
   },
   {
     href: "/downloads",

@@ -32,6 +32,9 @@ const SLEEP_TIMER_OPTIONS = [
   { minutes: 60, label: "1 hour" },
 ];
 
+// Live stream is temporarily unavailable while we work on it.
+const LIVE_SERVICE_AVAILABLE = false;
+
 export default function Index() {
   const { showTabBar } = useTabBarVisibility();
   const {
@@ -76,7 +79,7 @@ export default function Index() {
   };
 
   const handleModeSwitch = (mode: QuranMode) => {
-    if (mode === currentMode) return;
+    if (!LIVE_SERVICE_AVAILABLE || mode === currentMode) return;
     switchMode(mode);
     setShowModeMenu(false);
   };
@@ -121,11 +124,13 @@ export default function Index() {
                   <TouchableOpacity
                     key={m.key}
                     onPress={() => handleModeSwitch(m.key)}
-                    disabled={isLiveLoading}
+                    disabled={isLiveLoading || !LIVE_SERVICE_AVAILABLE}
                     className={`px-4 py-3 flex-row items-center justify-between ${
                       index < MODES.length - 1 ? "border-b border-black/10" : ""
                     } ${currentMode === m.key ? "bg-primary/20" : ""} ${
-                      isLiveLoading ? "opacity-50" : ""
+                      isLiveLoading || !LIVE_SERVICE_AVAILABLE
+                        ? "opacity-50"
+                        : ""
                     }`}
                     style={{ minWidth: 140 }}
                   >
@@ -250,9 +255,9 @@ export default function Index() {
             {/* Mode Selector Button */}
             <TouchableOpacity
               onPress={() => setShowModeMenu(!showModeMenu)}
-              disabled={isLiveLoading}
+              disabled={isLiveLoading || !LIVE_SERVICE_AVAILABLE}
               className={`bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2 ${
-                isLiveLoading ? "opacity-50" : ""
+                isLiveLoading || !LIVE_SERVICE_AVAILABLE ? "opacity-50" : ""
               }`}
               accessibilityLabel="Select mode"
             >
@@ -279,17 +284,41 @@ export default function Index() {
         {/* Now Playing Card */}
         <TouchableOpacity
           onPress={() => {
+            if (!LIVE_SERVICE_AVAILABLE) return;
             void (isLivePlaying ? pauseLive() : playLive());
           }}
-          disabled={isLiveLoading}
-          activeOpacity={0.85}
+          disabled={isLiveLoading || !LIVE_SERVICE_AVAILABLE}
+          activeOpacity={LIVE_SERVICE_AVAILABLE ? 0.85 : 1}
           accessibilityRole="button"
           accessibilityLabel={
-            liveError ? "Try again" : isLivePlaying ? "Pause live" : "Play live"
+            !LIVE_SERVICE_AVAILABLE
+              ? "Live service currently unavailable"
+              : liveError
+                ? "Try again"
+                : isLivePlaying
+                  ? "Pause live"
+                  : "Play live"
           }
           className="mx-6 mt-6 rounded-3xl border border-black/10 bg-white p-6 shadow-sm"
         >
-          {liveError ? (
+          {!LIVE_SERVICE_AVAILABLE ? (
+            <View className="items-center py-6">
+              <View className="mb-5 h-20 w-20 items-center justify-center rounded-full bg-gold-500/15 border border-gold-500/25">
+                <MaterialIcons
+                  name="construction"
+                  size={40}
+                  color={colors.primary.dark}
+                />
+              </View>
+              <Text className="mb-3 text-2xl font-bold text-center text-[#17130b]">
+                Service Unavailable
+              </Text>
+              <Text className="px-4 text-base leading-6 text-center text-[#665f52]">
+                We are working on this. The live service is currently
+                unavailable. Please check back soon.
+              </Text>
+            </View>
+          ) : liveError ? (
             <View className="items-center py-4">
               <View className="mb-4 h-20 w-20 items-center justify-center rounded-full bg-red-500/10">
                 <MaterialIcons
@@ -376,8 +405,10 @@ export default function Index() {
         {/* Play/Pause Button */}
         <TouchableOpacity
           onPress={isLivePlaying ? pauseLive : playLive}
-          disabled={isLiveLoading}
-          className={`w-16 h-16 rounded-full items-center justify-center bg-primary border border-black/5 shadow-lg ${isLiveLoading ? "opacity-60" : ""}`}
+          disabled={isLiveLoading || !LIVE_SERVICE_AVAILABLE}
+          className={`w-16 h-16 rounded-full items-center justify-center bg-primary border border-black/5 shadow-lg ${
+            isLiveLoading || !LIVE_SERVICE_AVAILABLE ? "opacity-60" : ""
+          }`}
           accessibilityLabel={isLivePlaying ? "Pause live" : "Play live"}
         >
           {isLiveLoading ? (

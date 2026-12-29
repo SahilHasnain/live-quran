@@ -1,17 +1,25 @@
 import { colors } from "@/constants/theme";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
-import { formatDuration } from "@/services/appwrite";
+import {
+  formatDuration,
+  getAudioViewUrl,
+  getThumbnailUrl,
+} from "@/services/appwrite";
+import { downloadManager } from "@/services/downloadManager";
 import { MaterialIcons } from "@expo/vector-icons";
 import TrackPlayer, {
   useProgress,
 } from "@weights-ai/react-native-track-player";
 import { Image } from "expo-image";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Modal,
+  Platform,
   Pressable,
   Text,
+  ToastAndroid,
   TouchableOpacity,
   View,
   StyleSheet,
@@ -36,11 +44,91 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
     play,
     isAutoplay,
     setIsAutoplay,
+    currentMode,
   } = useTrackPlayer();
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [isDownloaded, setIsDownloaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    if (!currentTrack) {
+      setIsDownloaded(false);
+      return;
+    }
+
+    void downloadManager.initialize().then(() => {
+      if (active) {
+        setIsDownloaded(
+          downloadManager.isDownloaded(currentTrack.id) ||
+            currentTrack.fileId.startsWith("file://"),
+        );
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [currentTrack, visible]);
 
   if (!currentTrack) {
     return null;
   }
+
+  const isDownloading = downloadingId === currentTrack.id;
+
+  const handleDownload = async () => {
+    if (isDownloading || isDownloaded || downloadingId) return;
+
+    try {
+      setDownloadingId(currentTrack.id);
+      const audioUrl = getAudioViewUrl(currentTrack.fileId, currentMode);
+      const result = await downloadManager.downloadAudio(
+        currentTrack.id,
+        currentTrack.title,
+        currentTrack.duration,
+        audioUrl,
+        currentMode,
+        currentTrack.thumbnail || getThumbnailUrl(currentTrack.youtubeId),
+      );
+
+      if (result) {
+        setIsDownloaded(true);
+        if (Platform.OS === "android") {
+          ToastAndroid.show(
+            "Audio downloaded successfully!",
+            ToastAndroid.SHORT,
+          );
+        }
+      } else {
+        if (Platform.OS === "android") {
+          ToastAndroid.show(
+            "Sorry, download failed. Please try again.",
+            ToastAndroid.SHORT,
+          );
+        } else {
+          Alert.alert(
+            "Download failed",
+            "Sorry, we could not download this audio. Please try again.",
+          );
+        }
+      }
+    } catch (error) {
+      console.error("[FullPlayer] Download error:", error);
+      if (Platform.OS === "android") {
+        ToastAndroid.show(
+          "Sorry, download failed. Please try again.",
+          ToastAndroid.SHORT,
+        );
+      } else {
+        Alert.alert(
+          "Download failed",
+          "Sorry, we could not download this audio. Please try again.",
+        );
+      }
+    } finally {
+      setDownloadingId(null);
+    }
+  };
 
   const resolvedDuration =
     progress.duration > 0 ? progress.duration : currentTrack.duration;
@@ -64,6 +152,14 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
       seekBarWidth,
     );
     const nextPosition = (tapX / seekBarWidth) * safeDuration;
+    void TrackPlayer.seekTo(nextPosition);
+  };
+
+  const handleSeekBy = (seconds: number) => {
+    const nextPosition = Math.min(
+      Math.max(safePosition + seconds, 0),
+      safeDuration,
+    );
     void TrackPlayer.seekTo(nextPosition);
   };
 
@@ -107,8 +203,52 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
             </TouchableOpacity>
           </View>
 
+          <View
+            className="absolute z-20 right-6"
+            style={{ top: insets.top + 10 }}
+          >
+            <TouchableOpacity
+              onPress={() => void handleDownload()}
+              disabled={isDownloading || isDownloaded}
+              className="h-10 px-4 flex-row items-center justify-center gap-1.5 rounded-full border border-black/10 bg-white"
+              accessibilityRole="button"
+              accessibilityLabel={
+                isDownloaded
+                  ? "Audio downloaded"
+                  : isDownloading
+                    ? "Downloading audio"
+                    : "Download audio"
+              }
+            >
+              {isDownloading ? (
+                <ActivityIndicator size="small" color="#b45309" />
+              ) : (
+                <MaterialIcons
+                  name={isDownloaded ? "check-circle" : "download"}
+                  size={18}
+                  color="#b45309"
+                />
+              )}
+              <Text className="text-sm font-semibold text-[#17130b]">
+                {isDownloading
+                  ? "Downloading"
+                  : isDownloaded
+                    ? "Downloaded"
+                    : "Download"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+
           <View className="flex-1 px-6 pb-8">
             <View className="items-center justify-end flex-1">
+              <Text
+                className="mb-8 w-full text-center text-2xl font-bold text-[#17130b]"
+                numberOfLines={2}
+                ellipsizeMode="tail"
+              >
+                {currentTrack.title}
+              </Text>
+
               <View className="w-full mt-8">
                 <Pressable
                   onLayout={(event) => {
@@ -143,26 +283,49 @@ export function FullPlayerModal({ visible, onClose }: FullPlayerModalProps) {
               className="items-center mt-8"
               style={{ paddingBottom: insets.bottom + 4 }}
             >
-              <TouchableOpacity
-                onPress={() => {
-                  void (isBrowsePlaying ? pauseBrowse() : play());
-                }}
-                className="items-center justify-center w-20 h-20 rounded-full bg-white border border-black/10 shadow-lg"
-                accessibilityRole="button"
-                accessibilityLabel={
-                  isBrowsePlaying ? "Pause track" : "Play track"
-                }
-              >
-                {isBrowseBuffering ? (
-                  <ActivityIndicator size="small" color={colors.primary.dark} />
-                ) : (
-                  <MaterialIcons
-                    name={isBrowsePlaying ? "pause" : "play-arrow"}
-                    size={48}
-                    color={colors.primary.dark}
-                  />
-                )}
-              </TouchableOpacity>
+              <View className="flex-row items-center justify-center gap-5">
+                <TouchableOpacity
+                  onPress={() => handleSeekBy(-10)}
+                  className="items-center justify-center w-14 h-14"
+                  accessibilityRole="button"
+                  accessibilityLabel="Seek back 10 seconds"
+                >
+                  <MaterialIcons name="replay-10" size={30} color="#17130b" />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => {
+                    void (isBrowsePlaying ? pauseBrowse() : play());
+                  }}
+                  className="items-center justify-center w-20 h-20 rounded-full bg-white border border-black/10 shadow-lg"
+                  accessibilityRole="button"
+                  accessibilityLabel={
+                    isBrowsePlaying ? "Pause track" : "Play track"
+                  }
+                >
+                  {isBrowseBuffering ? (
+                    <ActivityIndicator
+                      size="small"
+                      color={colors.primary.dark}
+                    />
+                  ) : (
+                    <MaterialIcons
+                      name={isBrowsePlaying ? "pause" : "play-arrow"}
+                      size={48}
+                      color={colors.primary.dark}
+                    />
+                  )}
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  onPress={() => handleSeekBy(30)}
+                  className="items-center justify-center w-14 h-14"
+                  accessibilityRole="button"
+                  accessibilityLabel="Seek forward 30 seconds"
+                >
+                  <MaterialIcons name="forward-30" size={30} color="#17130b" />
+                </TouchableOpacity>
+              </View>
             </View>
           </View>
         </View>

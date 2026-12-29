@@ -113,6 +113,7 @@ export default function BrowseWebScreen() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
   const [isShuffled, setIsShuffled] = useState(false);
@@ -182,7 +183,7 @@ export default function BrowseWebScreen() {
       }
     };
     loadAudios();
-  }, [activeSearch, isShuffled, mode]);
+  }, [activeSearch, isShuffled, mode, retryKey]);
 
   useEffect(() => {
     if (audios.length === 0) return;
@@ -347,10 +348,24 @@ export default function BrowseWebScreen() {
             <Text className="mt-4 text-[#8b8375]">Loading library...</Text>
           </View>
         ) : error ? (
-          <View className="rounded-[28px] border border-red-500/20 bg-red-500/10 p-8">
-            <Text className="text-lg font-semibold text-[#17130b]">
-              {error}
+          <View className="items-center rounded-[28px] border border-black/10 bg-white px-8 py-12">
+            <View className="h-16 w-16 items-center justify-center rounded-full bg-gold-500/15 border border-gold-500/25">
+              <MaterialIcons name="cloud-off" size={32} color="#b45309" />
+            </View>
+            <Text className="mt-5 text-xl font-bold text-center text-[#17130b]">
+              Sorry, we could not load the audios
             </Text>
+            <Text className="mt-2 max-w-[440px] text-sm leading-6 text-center text-[#665f52]">
+              Something went wrong while fetching audios. Please check your
+              internet connection and try again.
+            </Text>
+            <TouchableOpacity
+              onPress={() => setRetryKey((key) => key + 1)}
+              className="mt-6 rounded-full bg-amber-700 px-6 py-3"
+              accessibilityRole="button"
+            >
+              <Text className="font-semibold text-white">Try Again</Text>
+            </TouchableOpacity>
           </View>
         ) : (
           <>
@@ -441,7 +456,7 @@ export default function BrowseWebScreen() {
                         {progressPercent > 0 && (
                           <View className="absolute bottom-0 left-0 right-0 h-1 bg-black/10">
                             <View
-                              className="h-full bg-gold-400"
+                              className="h-full bg-amber-700"
                               style={{ width: `${progressPercent}%` }}
                             />
                           </View>
