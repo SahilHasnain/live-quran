@@ -14,6 +14,13 @@ export function AnimatedTabBar({
   const insets = useSafeAreaInsets();
   const { translateY } = useTabBarVisibility();
   const TAB_BAR_HEIGHT = 56;
+  const lastVisibleRouteKeyRef = React.useRef<string | null>(null);
+  const currentRoute = state.routes[state.index];
+  const isOnPlayerScreen = currentRoute?.name === "player";
+
+  if (!isOnPlayerScreen && currentRoute) {
+    lastVisibleRouteKeyRef.current = currentRoute.key;
+  }
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],
@@ -63,7 +70,10 @@ export function AnimatedTabBar({
                 ? options.title
                 : route.name;
 
-          const isFocused = state.index === routeIndex;
+          const isCurrentRoute = state.index === routeIndex;
+          const isFocused = isOnPlayerScreen
+            ? route.key === lastVisibleRouteKeyRef.current
+            : isCurrentRoute;
 
           const onPress = () => {
             const event = navigation.emit({
@@ -72,7 +82,7 @@ export function AnimatedTabBar({
               canPreventDefault: true,
             });
 
-            if (!isFocused && !event.defaultPrevented) {
+            if (!isCurrentRoute && !event.defaultPrevented) {
               navigation.navigate(route.name, route.params);
             }
           };

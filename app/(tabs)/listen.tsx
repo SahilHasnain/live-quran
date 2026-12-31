@@ -6,6 +6,7 @@ import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import {
   fetchAudios,
   formatDuration,
+  getAudioFallbackUrl,
   getAudioViewUrl,
   getThumbnailUrl,
   type AudioMode,
@@ -37,12 +38,48 @@ import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 const PAGE_SIZE = 25;
+const BULK_PAGE_LIMIT = 100;
+// ~128 kbps audio (~1 MB per minute); used only for the storage estimate.
+const ESTIMATED_BYTES_PER_SECOND = 16_000;
+const FALLBACK_DURATION_SECONDS = 15 * 60;
 const MODES: { key: AudioMode; label: string }[] = [
   { key: "tilawat", label: "Tilawat" },
   { key: "translation", label: "Translation" },
   { key: "tafseer", label: "Tafseer" },
 ];
 const MODE_KEY = "@mode_browse";
+
+function formatEstimatedStorage(bytes: number): string {
+  const mb = bytes / (1024 * 1024);
+  if (mb >= 1024) {
+    return `${(mb / 1024).toFixed(2)} GB`;
+  }
+  return `${Math.max(1, Math.round(mb))} MB`;
+}
+
+async function fetchAllMatchingAudios(
+  mode: AudioMode,
+  search: string,
+): Promise<QuranAudio[]> {
+  const all: QuranAudio[] = [];
+  let offset = 0;
+  let expectedTotal = Infinity;
+
+  while (all.length < expectedTotal) {
+    const result = await fetchAudios(
+      mode,
+      BULK_PAGE_LIMIT,
+      offset,
+      search || undefined,
+    );
+    expectedTotal = result.total;
+    if (result.documents.length === 0) break;
+    all.push(...result.documents);
+    offset += result.documents.length;
+  }
+
+  return all;
+}
 
 function shuffleArray<T>(items: T[]): T[] {
   const next = [...items];
@@ -88,6 +125,16 @@ export default function AudiosScreen() {
     {},
   );
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [headerHeight, setHeaderHeight] = useState(116);
+  const [preparingBulk, setPreparingBulk] = useState(false);
+  const [bulkState, setBulkState] = useState<{
+    total: number;
+    completed: number;
+    currentId: string | null;
+    currentTitle: string;
+    cancelling: boolean;
+  } | null>(null);
+  const bulkCancelRef = useRef(false);
 
   // Keep a stable ref of values needed in autoplay effect to avoid stale closures
   const autoplayRef = useRef({
@@ -282,7 +329,202 @@ export default function AudiosScreen() {
     }
   };
 
+  const startBulkDownload = async (
+    items: QuranAudio[],
+    targetMode: AudioMode,
+  ) => {
+    if (bulkState) return;
+
+    bulkCancelRef.current = false;
+    setBulkState({
+      total: items.length,
+      completed: 0,
+      currentId: null,
+      currentTitle: "",
+      cancelling: false,
+    });
+
+    let succeeded = 0;
+    let failed = 0;
+    let stoppedEarly = false;
+
+    try {
+      for (let i = 0; i < items.length; i += 1) {
+        if (bulkCancelRef.current) {
+          stoppedEarly = true;
+          break;
+        }
+
+        const item = items[i];
+
+        if (downloadManager.isDownloaded(item.$id)) {
+          setDownloads((prev) => new Set(prev).add(item.$id));
+          setBulkState((prev) =>
+            prev ? { ...prev, completed: prev.completed + 1 } : prev,
+          );
+          continue;
+        }
+
+        setBulkState((prev) =>
+          prev
+            ? {
+                ...prev,
+                currentId: item.$id,
+                currentTitle: item.title,
+              }
+            : prev,
+        );
+
+        const audioUrl = getAudioViewUrl(item.fileId, targetMode);
+        let result = await downloadManager.downloadAudio(
+          item.$id,
+          item.title,
+          item.duration,
+          audioUrl,
+          targetMode,
+          item.thumbnail || getThumbnailUrl(item.youtubeId),
+        );
+
+        const fallbackUrl = item.fileId.startsWith("file://")
+          ? null
+          : getAudioFallbackUrl(item.youtubeId, targetMode);
+
+        if (!result && fallbackUrl && fallbackUrl !== audioUrl) {
+          result = await downloadManager.downloadAudio(
+            item.$id,
+            item.title,
+            item.duration,
+            fallbackUrl,
+            targetMode,
+            item.thumbnail || getThumbnailUrl(item.youtubeId),
+          );
+        }
+
+        if (result) {
+          succeeded += 1;
+          setDownloads((prev) => new Set(prev).add(item.$id));
+        } else {
+          failed += 1;
+        }
+
+        setBulkState((prev) =>
+          prev ? { ...prev, completed: prev.completed + 1 } : prev,
+        );
+      }
+
+      downloadManager.initialize().then(() => {
+        const allDownloads = downloadManager.getAllDownloads();
+        setDownloads(new Set(allDownloads.map((d) => d.id)));
+      });
+
+      setBulkState(null);
+
+      if (stoppedEarly) {
+        Alert.alert(
+          "Bulk Download Stopped",
+          `Stopped after downloading ${succeeded} of ${items.length} audios. Downloaded audios are saved in Downloads.`,
+        );
+      } else if (failed === 0) {
+        Alert.alert(
+          "Download Complete",
+          `All ${succeeded} audios have been downloaded and saved in Downloads.`,
+        );
+      } else {
+        Alert.alert(
+          "Bulk Download Finished",
+          `Downloaded ${succeeded} of ${succeeded + failed} audios. Sorry, ${failed} ${
+            failed === 1 ? "audio could" : "audios could"
+          } not be downloaded. Please check your internet connection and try again.`,
+        );
+      }
+    } finally {
+      setBulkState(null);
+      bulkCancelRef.current = false;
+    }
+  };
+
+  const handleBulkDownloadPress = async () => {
+    if (mode === null || bulkState || preparingBulk) return;
+
+    const targetMode = mode;
+    const search = activeSearch.trim();
+
+    try {
+      setPreparingBulk(true);
+      await downloadManager.initialize();
+
+      const allMatching = await fetchAllMatchingAudios(targetMode, search);
+      const pendingItems = allMatching.filter(
+        (item) => !downloadManager.isDownloaded(item.$id),
+      );
+      const skippedCount = allMatching.length - pendingItems.length;
+
+      if (pendingItems.length === 0) {
+        setDownloads(new Set(allMatching.map((item) => item.$id)));
+        Alert.alert(
+          "Already Downloaded",
+          "All matching audios are already downloaded on this device.",
+        );
+        return;
+      }
+
+      const estimatedSeconds = pendingItems.reduce(
+        (sum, item) =>
+          sum + (item.duration > 0 ? item.duration : FALLBACK_DURATION_SECONDS),
+        0,
+      );
+      const estimatedSizeLabel = formatEstimatedStorage(
+        estimatedSeconds * ESTIMATED_BYTES_PER_SECOND,
+      );
+      const modeLabel = getModeLabel(targetMode);
+      const scopeText = search
+        ? ` matching your current search (${modeLabel})`
+        : ` (${modeLabel})`;
+      const messageParts = [
+        `This will download ${pendingItems.length} ${
+          pendingItems.length === 1 ? "audio" : "audios"
+        }${scopeText}.`,
+        `Estimated storage needed: ~${estimatedSizeLabel} (estimated from audio duration).`,
+      ];
+      if (skippedCount > 0) {
+        messageParts.push(
+          `${skippedCount} already downloaded ${
+            skippedCount === 1 ? "audio" : "audios"
+          } will be skipped.`,
+        );
+      }
+      messageParts.push(
+        "Please make sure you have enough free space on your device and a stable internet connection.",
+      );
+
+      Alert.alert("Bulk Download", messageParts.join("\n\n"), [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Confirm",
+          onPress: () => {
+            void startBulkDownload(pendingItems, targetMode);
+          },
+        },
+      ]);
+    } catch (err) {
+      console.error("[BulkDownload] Prepare error:", err);
+      Alert.alert(
+        "Bulk Download",
+        "Sorry, we could not prepare the download list. Please check your internet connection and try again.",
+      );
+    } finally {
+      setPreparingBulk(false);
+    }
+  };
+
+  const handleCancelBulk = () => {
+    bulkCancelRef.current = true;
+    setBulkState((prev) => (prev ? { ...prev, cancelling: true } : prev));
+  };
+
   const handleDownload = async (item: QuranAudio) => {
+    if (bulkState) return;
+
     try {
       setDownloading((prev) => new Set(prev).add(item.$id));
 
@@ -369,7 +611,8 @@ export default function AudiosScreen() {
     const thumbnailUri = item.thumbnail || getThumbnailUrl(item.youtubeId);
     const isCurrentlyPlaying = currentTrack?.id === item.$id && isBrowsePlaying;
     const isDownloaded = downloads.has(item.$id);
-    const isDownloading = downloading.has(item.$id);
+    const isDownloading =
+      downloading.has(item.$id) || bulkState?.currentId === item.$id;
     const progressPercent = audioProgress[item.$id] ?? 0;
 
     return (
@@ -452,7 +695,10 @@ export default function AudiosScreen() {
               ) : (
                 <TouchableOpacity
                   onPress={() => handleDownload(item)}
-                  className="items-center justify-center w-10 h-10 rounded-full bg-amber-700/10 border border-amber-700/20"
+                  disabled={bulkState !== null}
+                  className={`items-center justify-center w-10 h-10 rounded-full bg-amber-700/10 border border-amber-700/20 ${
+                    bulkState ? "opacity-40" : ""
+                  }`}
                   accessibilityRole="button"
                   accessibilityLabel="Download audio"
                 >
@@ -474,6 +720,96 @@ export default function AudiosScreen() {
       </View>
     );
   };
+
+  // Rendered inside the FlatList so this row scrolls with the audio cards.
+  const renderBulkDownloadHeader = () => (
+    <View className="px-4 pb-1">
+      <View className="h-10">
+        {bulkState ? (
+          <View className="h-10 overflow-hidden rounded-xl border border-amber-700/30 bg-white">
+            <View
+              className="absolute top-0 bottom-0 left-0 bg-amber-700/15"
+              style={{
+                width: `${
+                  bulkState.total > 0
+                    ? (bulkState.completed / bulkState.total) * 100
+                    : 0
+                }%`,
+              }}
+            />
+            <View className="flex-1 flex-row items-center justify-between px-3.5">
+              <Text
+                className="flex-1 pr-2 text-xs font-semibold text-[#17130b]"
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {bulkState.cancelling
+                  ? "Stopping bulk download..."
+                  : `Downloading ${Math.min(
+                      bulkState.completed + 1,
+                      bulkState.total,
+                    )} of ${bulkState.total}${
+                      bulkState.currentTitle
+                        ? ` • ${bulkState.currentTitle}`
+                        : ""
+                    }`}
+              </Text>
+              <TouchableOpacity
+                onPress={handleCancelBulk}
+                disabled={bulkState.cancelling}
+                className={`rounded-full border border-amber-700/30 bg-white px-2.5 py-1 ${
+                  bulkState.cancelling ? "opacity-40" : ""
+                }`}
+                accessibilityRole="button"
+                accessibilityLabel="Cancel bulk download"
+              >
+                <Text className="text-xs font-semibold text-[#b45309]">
+                  Cancel
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        ) : (
+          <View className="h-10 flex-row items-center justify-between">
+            <TouchableOpacity
+              onPress={() => void handleBulkDownloadPress()}
+              disabled={
+                preparingBulk || loading || error !== null || total === 0
+              }
+              className={`h-10 flex-row items-center gap-1.5 rounded-full border border-amber-700/30 bg-white px-3.5 ${
+                preparingBulk || loading || error !== null || total === 0
+                  ? "opacity-60"
+                  : ""
+              }`}
+              accessibilityRole="button"
+              accessibilityLabel={
+                activeSearch.trim()
+                  ? "Download all matching audios"
+                  : "Download all audios in this mode"
+              }
+            >
+              {preparingBulk ? (
+                <ActivityIndicator size="small" color="#b45309" />
+              ) : (
+                <MaterialIcons name="download" size={18} color="#b45309" />
+              )}
+              <Text className="text-sm font-semibold text-[#17130b]">
+                {preparingBulk
+                  ? "Preparing..."
+                  : activeSearch.trim()
+                    ? "Download Results"
+                    : "Download All"}
+              </Text>
+            </TouchableOpacity>
+
+            <Text className="text-xs font-medium text-[#665f52]">
+              {total} {total === 1 ? "audio" : "audios"}
+            </Text>
+          </View>
+        )}
+      </View>
+    </View>
+  );
 
   const getModeLabel = (m: AudioMode) => {
     return MODES.find((mode) => mode.key === m)?.label || "Tilawat";
@@ -532,10 +868,14 @@ export default function AudiosScreen() {
       {/* Animated Header */}
       <Animated.View
         style={[headerAnimatedStyle]}
+        onLayout={(event) => {
+          const height = event.nativeEvent.layout.height;
+          if (height > 0) setHeaderHeight(height);
+        }}
         className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
         {/* Header with Search and Mode Selector */}
-        <View className="px-4 pb-3 pt-14">
+        <View className="px-4 pb-2 pt-14">
           <View className="flex-row items-center gap-3">
             <View className="flex-1 flex-row items-center bg-white rounded-xl border border-amber-700/30 px-3 gap-2">
               <MaterialIcons name="search" size={20} color="#525252" />
@@ -585,7 +925,7 @@ export default function AudiosScreen() {
       {loading ? (
         <View
           className="items-center justify-center flex-1"
-          style={{ paddingTop: 80 }}
+          style={{ paddingTop: headerHeight }}
         >
           <ActivityIndicator size="large" color={colors.primary.light} />
           <Text className="mt-3 text-[#8b8375]">Loading audios...</Text>
@@ -593,7 +933,7 @@ export default function AudiosScreen() {
       ) : error ? (
         <View
           className="items-center justify-center flex-1 px-8"
-          style={{ paddingTop: 80 }}
+          style={{ paddingTop: headerHeight }}
         >
           <View className="h-20 w-20 items-center justify-center rounded-full bg-gold-500/15 border border-gold-500/25">
             <MaterialIcons name="cloud-off" size={36} color="#b45309" />
@@ -622,6 +962,7 @@ export default function AudiosScreen() {
           scrollEventThrottle={16}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
+          ListHeaderComponent={renderBulkDownloadHeader}
           ListFooterComponent={renderFooter}
           ListEmptyComponent={
             <View className="items-center justify-center py-16">
@@ -630,7 +971,7 @@ export default function AudiosScreen() {
             </View>
           }
           contentContainerStyle={{
-            paddingTop: 116,
+            paddingTop: headerHeight,
             paddingBottom: miniPlayerPadding,
           }}
           showsVerticalScrollIndicator={false}

@@ -72,6 +72,13 @@ export default function TabLayout() {
               ),
             }}
           />
+          <Tabs.Screen
+            name="player"
+            options={{
+              href: null,
+              title: "Player",
+            }}
+          />
         </Tabs>
       </TabBarVisibilityProvider>
     </HeaderVisibilityProvider>

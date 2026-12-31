@@ -25,7 +25,7 @@ export default {
     newArchEnabled: true,
     splash: {
       image: "./assets/images/quran-bg-v3.png",
-      resizeMode: "contain",
+      resizeMode: "cover",
     },
     ios: {
       supportsTablet: true,

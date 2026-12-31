@@ -13,6 +13,7 @@ import { historyManager } from "@/services/historyManager";
 import {
   getPersistedLiveMode,
   LIVE_MODE_KEY,
+  LIVE_STREAM_TRACK_ID,
   loadLiveStreamTrack,
   reconnectLiveStream,
   type QuranMode,
@@ -20,6 +21,7 @@ import {
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TrackPlayer, {
   Capability,
+  Event,
   State,
   usePlaybackState,
   useProgress,
@@ -32,7 +34,7 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { Alert, Platform } from "react-native";
+import { Alert, Platform, ToastAndroid } from "react-native";
 
 function isAlreadyInitializedError(error: unknown): boolean {
   return (
@@ -200,6 +202,60 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     historyManager.initialize();
   }, []);
 
+  const currentTrackRef = useRef<TilawatTrack | null>(null);
+  const lastPlaybackErrorNoticeRef = useRef(0);
+
+  useEffect(() => {
+    currentTrackRef.current = currentTrack;
+  }, [currentTrack]);
+
+  const notifyBrowsePlaybackError = useCallback(() => {
+    const now = Date.now();
+    // Avoid duplicate messages when both fallback and player emit errors.
+    if (now - lastPlaybackErrorNoticeRef.current < 4000) {
+      return;
+    }
+    lastPlaybackErrorNoticeRef.current = now;
+
+    const message =
+      "Sorry, audio couldn't be played. Please check your internet connection.";
+    if (Platform.OS === "android") {
+      ToastAndroid.show(message, ToastAndroid.LONG);
+    } else {
+      Alert.alert("Audio couldn't be played", message, [{ text: "OK" }]);
+    }
+  }, []);
+
+  // TrackPlayer.play() resolves before ExoPlayer finishes loading the stream,
+  // so async streaming failures arrive via Event.PlaybackError.
+  useEffect(() => {
+    const subscription = TrackPlayer.addEventListener(
+      Event.PlaybackError,
+      (event) => {
+        void TrackPlayer.getActiveTrack()
+          .then((activeTrack) => {
+            const isBrowseTrack =
+              activeTrack != null
+                ? activeTrack.id !== LIVE_STREAM_TRACK_ID
+                : currentTrackRef.current != null;
+            if (!isBrowseTrack) return;
+
+            setBrowseError(
+              new Error(event?.message || "Audio playback failed."),
+            );
+            notifyBrowsePlaybackError();
+          })
+          .catch(() => {
+            // Ignore lookup failures here; foreground playTrack handles its own errors.
+          });
+      },
+    );
+
+    return () => {
+      subscription.remove();
+    };
+  }, [notifyBrowsePlaybackError]);
+
   const ensurePlayerReady = useCallback(async () => {
     if (setupPromiseRef.current) {
       await setupPromiseRef.current;
@@ -335,12 +391,13 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         await TrackPlayer.play();
       } catch (err) {
         setBrowseError(err as Error);
+        notifyBrowsePlaybackError();
       }
     } else {
       // Live is active, play live stream
       await playLive();
     }
-  }, [currentTrack, playLive]);
+  }, [currentTrack, playLive, notifyBrowsePlaybackError]);
 
   const pause = useCallback(async () => {
     try {
@@ -806,9 +863,10 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         console.error("[TrackPlayer] playTrack error:", err);
         setBrowseError(err as Error);
         setIsBrowseLoading(false);
+        notifyBrowsePlaybackError();
       }
     },
-    [currentMode, ensurePlayerReady, getAudioUrl],
+    [currentMode, ensurePlayerReady, getAudioUrl, notifyBrowsePlaybackError],
   );
 
   const value: TrackPlayerContextType = {
