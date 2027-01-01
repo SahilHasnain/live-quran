@@ -10,6 +10,7 @@ import {
   isGithubAssetUrl,
 } from "@/services/appwrite";
 import { historyManager } from "@/services/historyManager";
+import { updateNotificationCapabilities } from "@/services/playerOptions";
 import {
   getPersistedLiveMode,
   LIVE_MODE_KEY,
@@ -35,6 +36,8 @@ import React, {
   useState,
 } from "react";
 import { Alert, Platform, ToastAndroid } from "react-native";
+
+const NEAR_END_THRESHOLD_SECONDS = 10;
 
 function isAlreadyInitializedError(error: unknown): boolean {
   return (
@@ -149,6 +152,65 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
   // Progress tracking for browse tracks
   const browseProgress = useProgress(1000);
   const lastSavedPositionRef = useRef(0);
+  const trackModesRef = useRef<Record<string, QuranMode>>({});
+  const progressPositionRef = useRef(0);
+  const progressDurationRef = useRef(0);
+  const playbackStateRef = useRef(playbackState.state);
+
+  useEffect(() => {
+    progressPositionRef.current = browseProgress.position;
+    progressDurationRef.current = browseProgress.duration;
+    playbackStateRef.current = playbackState.state;
+  }, [browseProgress.position, browseProgress.duration, playbackState.state]);
+
+  // Save browse position on pause/stop/end. When paused or ended with <= 10s
+  // remaining, mark the audio as done so the next play starts from 0.
+  const saveBrowseProgressSnapshot = useCallback(
+    (trackId: string, fallbackDuration: number, forceDone = false) => {
+      const pos = progressPositionRef.current;
+      const d =
+        progressDurationRef.current > 0
+          ? progressDurationRef.current
+          : fallbackDuration;
+
+      if (!Number.isFinite(pos) || d <= 0) return;
+      if (!forceDone && pos <= 0) return;
+
+      const remainingSeconds = d - pos;
+      const isDone =
+        forceDone || remainingSeconds <= NEAR_END_THRESHOLD_SECONDS;
+
+      void AsyncStorage.setItem(
+        `@audio_progress_${trackId}`,
+        JSON.stringify({
+          position: isDone ? d : Math.min(Math.max(pos, 0), d),
+          duration: d,
+          completed: isDone,
+          mode: trackModesRef.current[trackId],
+        }),
+      ).catch((err) => {
+        console.warn("[TrackPlayer] Failed to save browse progress:", err);
+      });
+    },
+    [],
+  );
+
+  // Catch pause/end from any source (buttons, notification, headphones, end of track).
+  useEffect(() => {
+    if (!currentTrack) return;
+    if (
+      playbackState.state !== State.Paused &&
+      playbackState.state !== State.Ended
+    ) {
+      return;
+    }
+
+    saveBrowseProgressSnapshot(
+      currentTrack.id,
+      currentTrack.duration,
+      playbackState.state === State.Ended,
+    );
+  }, [playbackState.state, currentTrack, saveBrowseProgressSnapshot]);
 
   const browseProgressPercent = (() => {
     if (!isBrowseActive || browseProgress.position <= 0) return 0;
@@ -172,7 +234,12 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
     if (d <= 0) return;
     AsyncStorage.setItem(
       `@audio_progress_${currentTrack.id}`,
-      JSON.stringify({ position: browseProgress.position, duration: d }),
+      JSON.stringify({
+        position: browseProgress.position,
+        duration: d,
+        completed: false,
+        mode: trackModesRef.current[currentTrack.id],
+      }),
     );
   }, [
     browseProgress.position,
@@ -266,6 +333,8 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         await TrackPlayer.setupPlayer({
           waitForBuffer: true,
+          // Keep 60s behind playhead for smooth backward seeking (Android).
+          backBuffer: 60,
         });
       } catch (err) {
         if (!isAlreadyInitializedError(err)) {
@@ -364,30 +433,106 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
     try {
       await TrackPlayer.pause();
+      saveBrowseProgressSnapshot(currentTrack.id, currentTrack.duration);
       console.log("[TrackPlayer] Browse pause called");
     } catch (err) {
       console.error("[TrackPlayer] Browse pause error:", err);
       setBrowseError(err as Error);
     }
-  }, [currentTrack]);
+  }, [currentTrack, saveBrowseProgressSnapshot]);
 
   const stopBrowse = useCallback(async () => {
     if (!currentTrack) return; // Only stop if browse is active
 
     try {
+      // Save before stop resets player position to 0.
+      saveBrowseProgressSnapshot(currentTrack.id, currentTrack.duration);
       await TrackPlayer.stop();
       setCurrentTrack(null);
       console.log("[TrackPlayer] Browse stop called");
     } catch (err) {
       console.error("[TrackPlayer] Browse stop error:", err);
     }
-  }, [currentTrack]);
+  }, [currentTrack, saveBrowseProgressSnapshot]);
 
   // Legacy methods for backward compatibility
   const play = useCallback(async () => {
     if (currentTrack) {
       // Browse is active, play browse track
       try {
+        setBrowseError(null);
+        await ensurePlayerReady();
+
+        const d =
+          progressDurationRef.current > 0
+            ? progressDurationRef.current
+            : currentTrack.duration;
+        const currentPos = progressPositionRef.current;
+        let restartFromZero = playbackStateRef.current === State.Ended;
+
+        try {
+          const savedRaw = await AsyncStorage.getItem(
+            `@audio_progress_${currentTrack.id}`,
+          );
+          if (savedRaw) {
+            const saved = JSON.parse(savedRaw) as { completed?: boolean };
+            const stillNearEnd =
+              d <= 0 || d - currentPos <= NEAR_END_THRESHOLD_SECONDS;
+            if (saved.completed && stillNearEnd) restartFromZero = true;
+          }
+        } catch {
+          // Ignore progress read errors and continue playing.
+        }
+
+        if (restartFromZero) {
+          // seekTo(0) + play() on an ended kotlin-audio player can stay stuck in
+          // State.Ended. Reload the active source fresh so it replays from 0.
+          const activeTrack = await TrackPlayer.getActiveTrack();
+          if (activeTrack?.url) {
+            await TrackPlayer.reset();
+            await TrackPlayer.add({
+              id: currentTrack.id,
+              url: activeTrack.url,
+              title: currentTrack.title,
+              artist: activeTrack.artist,
+              artwork:
+                currentTrack.thumbnail ||
+                activeTrack.artwork ||
+                require("../assets/images/icon.png"),
+              duration:
+                currentTrack.duration > 0
+                  ? currentTrack.duration
+                  : (activeTrack.duration ?? 0),
+            });
+          } else {
+            await TrackPlayer.seekTo(0);
+          }
+
+          lastSavedPositionRef.current = 0;
+          progressPositionRef.current = 0;
+          if (d > 0) {
+            void AsyncStorage.setItem(
+              `@audio_progress_${currentTrack.id}`,
+              JSON.stringify({
+                position: 0,
+                duration: d,
+                completed: false,
+                mode: trackModesRef.current[currentTrack.id],
+              }),
+            );
+          }
+        } else if (d > 0 && currentPos > 0) {
+          void AsyncStorage.setItem(
+            `@audio_progress_${currentTrack.id}`,
+            JSON.stringify({
+              position: Math.min(currentPos, d),
+              duration: d,
+              completed: false,
+              mode: trackModesRef.current[currentTrack.id],
+            }),
+          );
+        }
+
         await TrackPlayer.play();
       } catch (err) {
         setBrowseError(err as Error);
@@ -397,7 +542,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
       // Live is active, play live stream
       await playLive();
     }
-  }, [currentTrack, playLive, notifyBrowsePlaybackError]);
+  }, [currentTrack, ensurePlayerReady, playLive, notifyBrowsePlaybackError]);
 
   const pause = useCallback(async () => {
     try {
@@ -763,6 +908,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
         // Keep context mode aligned with selected browse/download mode.
         setCurrentMode(mode);
+        trackModesRef.current[track.id] = mode;
 
         const isLocalFile = track.fileId.startsWith("file://");
         const primaryUrl = isLocalFile
@@ -773,6 +919,15 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
           : getAudioFallbackUrl(track.youtubeId, mode);
 
         const loadTrack = async (audioUrl: string, sourceFileId: string) => {
+          // Save outgoing track position before resetting the player.
+          const previousTrack = currentTrackRef.current;
+          if (previousTrack && previousTrack.id !== track.id) {
+            saveBrowseProgressSnapshot(
+              previousTrack.id,
+              previousTrack.duration,
+            );
+          }
+
           await TrackPlayer.reset();
 
           await TrackPlayer.add({
@@ -782,6 +937,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
             artwork: track.thumbnail || require("../assets/images/icon.png"),
             duration: track.duration,
           });
+          await updateNotificationCapabilities(false);
 
           let resumePosition = 0;
           try {
@@ -793,6 +949,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
               const savedProgress = JSON.parse(savedProgressRaw) as {
                 position?: number;
                 duration?: number;
+                completed?: boolean;
               };
 
               const savedPosition =
@@ -805,8 +962,27 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
                   : 0;
               const effectiveDuration =
                 track.duration > 0 ? track.duration : savedDuration;
+              const remainingSeconds = effectiveDuration - savedPosition;
+              const isDone =
+                savedProgress.completed === true ||
+                (savedPosition > 0 &&
+                  remainingSeconds <= NEAR_END_THRESHOLD_SECONDS);
 
-              if (savedPosition > 0) {
+              if (isDone) {
+                // Audio was marked done: open from 0 next time.
+                resumePosition = 0;
+                if (effectiveDuration > 0) {
+                  void AsyncStorage.setItem(
+                    `@audio_progress_${track.id}`,
+                    JSON.stringify({
+                      position: 0,
+                      duration: effectiveDuration,
+                      completed: false,
+                      mode,
+                    }),
+                  );
+                }
+              } else if (savedPosition > 0) {
                 // Keep seek position inside the valid media range.
                 resumePosition =
                   effectiveDuration > 0
@@ -826,6 +1002,7 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
 
           await TrackPlayer.seekTo(resumePosition);
           lastSavedPositionRef.current = resumePosition;
+          progressPositionRef.current = resumePosition;
           setCurrentTrack(track);
 
           await historyManager.addEntry({
@@ -866,7 +1043,13 @@ export const TrackPlayerProvider: React.FC<{ children: React.ReactNode }> = ({
         notifyBrowsePlaybackError();
       }
     },
-    [currentMode, ensurePlayerReady, getAudioUrl, notifyBrowsePlaybackError],
+    [
+      currentMode,
+      ensurePlayerReady,
+      getAudioUrl,
+      notifyBrowsePlaybackError,
+      saveBrowseProgressSnapshot,
+    ],
   );
 
   const value: TrackPlayerContextType = {

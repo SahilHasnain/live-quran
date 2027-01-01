@@ -1,4 +1,9 @@
 import { colors } from "@/constants/theme";
+import {
+  OFFLINE_BANNER_GAP,
+  OFFLINE_BANNER_HEIGHT,
+  useOffline,
+} from "@/contexts/OfflineContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import {
@@ -46,6 +51,7 @@ const RETURN_ROUTES: Record<string, Href> = {
 
 export default function PlayerScreen() {
   const insets = useSafeAreaInsets();
+  const { isOffline } = useOffline();
   const router = useRouter();
   const { from } = useLocalSearchParams<{ from?: string }>();
   const returnHref =
@@ -130,6 +136,14 @@ export default function PlayerScreen() {
     : 0;
   const progressPercent =
     safeDuration > 0 ? Math.min((safePosition / safeDuration) * 100, 100) : 0;
+  const BULB_SIZE = 16;
+  const bulbLeft =
+    seekBarWidth > 0
+      ? Math.min(
+          Math.max((seekBarWidth * progressPercent) / 100 - BULB_SIZE / 2, 0),
+          Math.max(seekBarWidth - BULB_SIZE, 0),
+        )
+      : 0;
   const remainingSeconds = Math.max(safeDuration - safePosition, 0);
   const isDownloading = downloadingId === currentTrack.id;
 
@@ -220,7 +234,9 @@ export default function PlayerScreen() {
       <View
         className="flex-1"
         style={{
-          paddingTop: insets.top,
+          paddingTop: isOffline
+            ? insets.top + OFFLINE_BANNER_HEIGHT + OFFLINE_BANNER_GAP
+            : insets.top,
           paddingBottom: 56 + insets.bottom + 16,
         }}
       >
@@ -318,10 +334,43 @@ export default function PlayerScreen() {
                 accessibilityLabel="Seek audio position"
                 accessibilityHint="Tap the progress bar to jump to a specific time"
               >
-                <View className="h-1 overflow-hidden rounded-full bg-white/80">
+                <View
+                  className="overflow-hidden rounded-full bg-white/80"
+                  style={{ height: 5 }}
+                >
                   <View
-                    className="h-1 rounded-full bg-amber-700"
-                    style={{ width: `${progressPercent}%` }}
+                    className="rounded-full bg-amber-700"
+                    style={{ width: `${progressPercent}%`, height: 5 }}
+                  />
+                </View>
+                <View
+                  pointerEvents="none"
+                  style={{
+                    position: "absolute",
+                    left: bulbLeft,
+                    top: 2,
+                    width: BULB_SIZE,
+                    height: BULB_SIZE,
+                    borderRadius: BULB_SIZE / 2,
+                    backgroundColor: "#b45309",
+                    borderWidth: 2,
+                    borderColor: "#ffffff",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    shadowColor: "#000",
+                    shadowOffset: { width: 0, height: 1 },
+                    shadowOpacity: 0.25,
+                    shadowRadius: 2,
+                    elevation: 3,
+                  }}
+                >
+                  <View
+                    style={{
+                      width: 4,
+                      height: 4,
+                      borderRadius: 2,
+                      backgroundColor: "#fde68a",
+                    }}
                   />
                 </View>
               </Pressable>

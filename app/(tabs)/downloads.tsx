@@ -1,6 +1,7 @@
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { colors } from "@/constants/theme";
 import { useHeaderVisibility } from "@/contexts/HeaderVisibilityContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import { formatDuration, type AudioMode } from "@/services/appwrite";
@@ -8,14 +9,27 @@ import {
   downloadManager,
   type DownloadedAudio,
 } from "@/services/downloadManager";
-import { MaterialIcons } from "@expo/vector-icons";
+import { playbackQueueOrigin } from "@/services/playbackOrigin";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
+  Alert,
+  BackHandler,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
   StatusBar,
   Text,
@@ -36,6 +50,7 @@ import Animated, {
   withSpring,
   withTiming,
 } from "react-native-reanimated";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 type ModeFilter = "all" | AudioMode;
 
@@ -48,6 +63,15 @@ const MODE_FILTERS: { key: ModeFilter; label: string }[] = [
 
 function getModeLabel(mode: ModeFilter): string {
   return MODE_FILTERS.find((item) => item.key === mode)?.label ?? "All";
+}
+
+function shuffleArray<T>(items: T[]): T[] {
+  const next = [...items];
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
 }
 
 function SwipeableDownloadCard({
@@ -210,8 +234,16 @@ function SwipeableDownloadCard({
 }
 
 export default function DownloadsScreen() {
-  const { playTrack, currentTrack, isBrowsePlaying, play, pauseBrowse } =
-    useTrackPlayer();
+  const {
+    playTrack,
+    currentTrack,
+    isBrowsePlaying,
+    play,
+    pauseBrowse,
+    isBrowseEnded,
+    isAutoplay,
+  } = useTrackPlayer();
+  const insets = useSafeAreaInsets();
   const {
     handleScroll: handleHeaderScroll,
     translateY: headerTranslateY,
@@ -220,8 +252,13 @@ export default function DownloadsScreen() {
   const { handleScroll: handleTabBarScroll, showTabBar } =
     useTabBarVisibility();
   const [mode, setMode] = useState<ModeFilter>("all");
+  const { offlineHeaderExtra } = useOffline();
   const [downloads, setDownloads] = useState<DownloadedAudio[]>([]);
+  const [isShuffled, setIsShuffled] = useState(false);
+  const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [loading, setLoading] = useState(true);
   const [audioProgress, setAudioProgress] = useState<Record<string, number>>(
@@ -245,12 +282,68 @@ export default function DownloadsScreen() {
   const filteredDownloads = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
 
-    return downloads.filter(
+    const matching = downloads.filter(
       (d) =>
         (mode === "all" || d.mode === mode) &&
         (query.length === 0 || d.title.toLowerCase().includes(query)),
     );
-  }, [downloads, mode, searchQuery]);
+
+    if (!isShuffled || !shuffledOrder) return matching;
+
+    const orderMap = new Map(shuffledOrder.map((id, idx) => [id, idx]));
+    return [...matching].sort((a, b) => {
+      const ai = orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const bi = orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
+  }, [downloads, mode, searchQuery, isShuffled, shuffledOrder]);
+
+  // Keep a stable ref of values needed in autoplay effect to avoid stale closures
+  const autoplayRef = useRef({
+    isAutoplay,
+    filteredDownloads,
+    currentTrack,
+    playTrack,
+  });
+
+  useEffect(() => {
+    autoplayRef.current = {
+      isAutoplay,
+      filteredDownloads,
+      currentTrack,
+      playTrack,
+    };
+  });
+
+  // Autoplay: when a downloaded track finishes, play the next track in this list
+  useEffect(() => {
+    if (!isBrowseEnded) return;
+    const {
+      isAutoplay: autoplayEnabled,
+      filteredDownloads: list,
+      currentTrack: activeTrack,
+      playTrack: playNextTrack,
+    } = autoplayRef.current;
+    if (!autoplayEnabled || !activeTrack) return;
+    if (playbackQueueOrigin.current !== "downloads") return;
+
+    const currentIndex = list.findIndex((d) => d.id === activeTrack.id);
+    if (currentIndex === -1 || currentIndex >= list.length - 1) return;
+
+    const next = list[currentIndex + 1];
+    void playNextTrack(
+      {
+        id: next.id,
+        title: next.title,
+        duration: next.duration,
+        fileId: next.localUri,
+        thumbnail: next.thumbnail || null,
+        youtubeId: "",
+        uploader: null,
+      },
+      next.mode,
+    );
+  }, [isBrowseEnded]);
 
   useEffect(() => {
     if (filteredDownloads.length === 0) {
@@ -285,11 +378,47 @@ export default function DownloadsScreen() {
   const switchMode = (newMode: ModeFilter) => {
     if (newMode === mode) return;
     setMode(newMode);
+    Keyboard.dismiss();
     setSearchQuery("");
     setShowModeMenu(false);
   };
 
+  // Android hardware back exits search mode before leaving the screen.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (searchQuery.length > 0 || isSearchFocused) {
+            setSearchQuery("");
+            searchInputRef.current?.blur();
+            Keyboard.dismiss();
+            setIsSearchFocused(false);
+            return true;
+          }
+          return false;
+        },
+      );
+
+      return () => subscription.remove();
+    }, [searchQuery, isSearchFocused]),
+  );
+
+  const handleShuffle = () => {
+    if (isShuffled) {
+      setIsShuffled(false);
+      setShuffledOrder(null);
+      return;
+    }
+
+    setShuffledOrder(shuffleArray(downloads.map((d) => d.id)));
+    setIsShuffled(true);
+  };
+
   const handlePlay = (item: DownloadedAudio) => {
+    playbackQueueOrigin.current = "downloads";
     if (currentTrack?.id === item.id && isBrowsePlaying) {
       void pauseBrowse();
     } else if (currentTrack?.id === item.id && !isBrowsePlaying) {
@@ -317,6 +446,53 @@ export default function DownloadsScreen() {
     }
   }, []);
 
+  const clearSelectedModeDownloads = async () => {
+    const removedIds = new Set(
+      downloads
+        .filter((item) => mode === "all" || item.mode === mode)
+        .map((item) => item.id),
+    );
+
+    const success = await downloadManager.clearDownloadsByMode(mode);
+    if (!success) {
+      Alert.alert(
+        "Could not delete downloads",
+        "Sorry, we could not delete the downloads right now. Please try again.",
+      );
+      return;
+    }
+
+    if (currentTrack && removedIds.has(currentTrack.id) && isBrowsePlaying) {
+      await pauseBrowse();
+    }
+
+    setDownloads(downloadManager.getAllDownloads());
+  };
+
+  const handleDeleteAll = () => {
+    const modeDownloads = downloads.filter(
+      (item) => mode === "all" || item.mode === mode,
+    );
+    if (modeDownloads.length === 0) return;
+
+    const count = modeDownloads.length;
+    const message =
+      mode === "all"
+        ? `Delete all ${count} downloaded audio${count === 1 ? "" : "s"} from your device? This cannot be undone.`
+        : `Delete all ${count} ${getModeLabel(mode)} downloaded audio${count === 1 ? "" : "s"} from your device? Downloads in other modes will stay.`;
+
+    Alert.alert("Delete All Downloads", message, [
+      { text: "Cancel", style: "cancel" },
+      {
+        text: "Delete All",
+        style: "destructive",
+        onPress: () => {
+          void clearSelectedModeDownloads();
+        },
+      },
+    ]);
+  };
+
   const handleScroll = (event: any) => {
     handleHeaderScroll(event);
     handleTabBarScroll(event);
@@ -326,7 +502,7 @@ export default function DownloadsScreen() {
     transform: [{ translateY: headerTranslateY.value }],
   }));
 
-  const miniPlayerPadding = currentTrack ? 170 : 100;
+  const miniPlayerPadding = currentTrack ? 216 : 152;
 
   const renderItem = ({ item }: { item: DownloadedAudio }) => {
     const isCurrentlyPlaying = currentTrack?.id === item.id && isBrowsePlaying;
@@ -361,7 +537,10 @@ export default function DownloadsScreen() {
           <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
             <View className="flex-1 bg-black/10">
               <TouchableWithoutFeedback>
-                <View className="absolute top-[156px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
+                <View
+                  className="absolute right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10"
+                  style={{ top: 156 + offlineHeaderExtra }}
+                >
                   {MODE_FILTERS.map((m, index) => (
                     <TouchableOpacity
                       key={m.key}
@@ -399,13 +578,19 @@ export default function DownloadsScreen() {
           style={[headerAnimatedStyle]}
           className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
         >
-          <View className="px-4 pb-3 pt-14">
+          <View
+            className="px-4 pb-3"
+            style={{ paddingTop: 56 + offlineHeaderExtra }}
+          >
             <View className="flex-row items-center gap-3">
               <View className="flex-1 flex-row items-center bg-white border border-black/10 rounded-xl px-3 gap-2">
                 <MaterialIcons name="search" size={20} color="#8b8375" />
                 <TextInput
+                  ref={searchInputRef}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
+                  onFocus={() => setIsSearchFocused(true)}
+                  onBlur={() => setIsSearchFocused(false)}
                   placeholder="Search downloads..."
                   placeholderTextColor="#8b8375"
                   className="flex-1 py-3 text-sm text-[#17130b]"
@@ -425,7 +610,10 @@ export default function DownloadsScreen() {
               </View>
 
               <TouchableOpacity
-                onPress={() => setShowModeMenu(!showModeMenu)}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  setShowModeMenu(!showModeMenu);
+                }}
                 className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
                 accessibilityLabel="Select mode"
               >
@@ -442,10 +630,27 @@ export default function DownloadsScreen() {
               </TouchableOpacity>
             </View>
 
-            <View className="px-1 mt-3">
+            <View className="px-1 mt-3 flex-row items-center justify-between">
               <Text className="text-lg font-semibold text-[#17130b]">
                 Your Downloads
               </Text>
+              {filteredDownloads.length > 0 && (
+                <TouchableOpacity
+                  onPress={handleDeleteAll}
+                  className="px-3 py-1.5 rounded-xl flex-row items-center gap-1 bg-white border border-amber-700/30"
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete all ${getModeLabel(mode)} downloads`}
+                >
+                  <MaterialIcons
+                    name="delete-outline"
+                    size={18}
+                    color="#b45309"
+                  />
+                  <Text className="text-xs font-semibold text-[#17130b]">
+                    Delete All
+                  </Text>
+                </TouchableOpacity>
+              )}
             </View>
           </View>
         </Animated.View>
@@ -453,13 +658,16 @@ export default function DownloadsScreen() {
         {loading ? (
           <View
             className="items-center justify-center flex-1"
-            style={{ paddingTop: 120 }}
+            style={{ paddingTop: 120 + offlineHeaderExtra }}
           >
             <ActivityIndicator size="large" color={colors.primary.dark} />
             <Text className="mt-3 text-[#8b8375]">Loading downloads...</Text>
           </View>
         ) : (
           <Animated.FlatList
+            keyboardShouldPersistTaps="handled"
+            keyboardDismissMode="on-drag"
+            onTouchEnd={() => Keyboard.dismiss()}
             data={filteredDownloads}
             keyExtractor={(item) => item.id}
             renderItem={renderItem}
@@ -477,7 +685,7 @@ export default function DownloadsScreen() {
               </View>
             }
             contentContainerStyle={{
-              paddingTop: 160,
+              paddingTop: 160 + offlineHeaderExtra,
               paddingBottom: miniPlayerPadding,
             }}
             showsVerticalScrollIndicator={false}
@@ -485,6 +693,62 @@ export default function DownloadsScreen() {
         )}
 
         <MiniPlayer />
+
+        {/* Shuffle FAB */}
+        {!loading && filteredDownloads.length > 0 && (
+          <View
+            style={{
+              position: "absolute",
+              right: 20,
+              bottom: (currentTrack ? 138 : 72) + insets.bottom,
+              zIndex: 60,
+              elevation: 20,
+            }}
+            pointerEvents="box-none"
+          >
+            <TouchableOpacity
+              onPress={() => {
+                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                handleShuffle();
+              }}
+              activeOpacity={0.88}
+              accessibilityRole="button"
+              accessibilityLabel={
+                isShuffled ? "Turn shuffle off" : "Shuffle downloads"
+              }
+              accessibilityState={{ selected: isShuffled }}
+              className="rounded-full bg-amber-700 border border-amber-500/40"
+              style={{
+                shadowColor: "#92400e",
+                shadowOffset: { width: 0, height: 6 },
+                shadowOpacity: 0.32,
+                shadowRadius: 12,
+                elevation: 10,
+              }}
+            >
+              <LinearGradient
+                colors={
+                  isShuffled ? ["#92400e", "#78350f"] : ["#d97706", "#b45309"]
+                }
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 1 }}
+                style={{ borderRadius: 999 }}
+              >
+                <View className="h-14 flex-row items-center gap-2 px-5">
+                  <Ionicons name="shuffle" size={21} color="#ffffff" />
+                  <Text className="text-sm font-semibold tracking-wide text-white">
+                    {isShuffled ? "Shuffle On" : "Shuffle"}
+                  </Text>
+                  {isShuffled && (
+                    <View className="ml-0.5 h-4 w-4 items-center justify-center rounded-full bg-white/25">
+                      <Ionicons name="checkmark" size={11} color="#ffffff" />
+                    </View>
+                  )}
+                </View>
+              </LinearGradient>
+            </TouchableOpacity>
+          </View>
+        )}
       </View>
     </GestureHandlerRootView>
   );

@@ -1,3 +1,4 @@
+import { updateNotificationCapabilities } from "@/services/playerOptions";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import TrackPlayer from "@weights-ai/react-native-track-player";
 
@@ -6,10 +7,7 @@ export type QuranMode = "tafseer" | "tilawat" | "translation";
 export const LIVE_MODE_KEY = "@mode_live";
 export const LIVE_STREAM_TRACK_ID = "live-stream";
 
-const STREAM_CONFIG: Record<
-  QuranMode,
-  { title: string; url: string }
-> = {
+const STREAM_CONFIG: Record<QuranMode, { title: string; url: string }> = {
   tafseer: {
     title: "Tafseer Radio",
     url: "https://livequran.duckdns.org/tafseer",
@@ -53,9 +51,12 @@ export async function loadLiveStreamTrack(mode: QuranMode): Promise<void> {
     artwork: require("../assets/images/icon.png"),
     isLiveStream: true,
   });
+  await updateNotificationCapabilities(true);
 }
 
-export async function reconnectLiveStream(mode?: QuranMode): Promise<QuranMode> {
+export async function reconnectLiveStream(
+  mode?: QuranMode,
+): Promise<QuranMode> {
   const effectiveMode = mode ?? (await getPersistedLiveMode());
   await loadLiveStreamTrack(effectiveMode);
   await TrackPlayer.play();

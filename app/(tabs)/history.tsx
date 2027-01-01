@@ -1,6 +1,7 @@
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { colors } from "@/constants/theme";
 import { useHeaderVisibility } from "@/contexts/HeaderVisibilityContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import {
@@ -11,8 +12,13 @@ import {
 } from "@/services/appwrite";
 import { downloadManager } from "@/services/downloadManager";
 import { historyManager, type HistoryEntry } from "@/services/historyManager";
+import {
+  playbackQueueOrigin,
+  playbackTrackModes,
+} from "@/services/playbackOrigin";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import TrackPlayer from "@weights-ai/react-native-track-player";
 import { Image } from "expo-image";
 import { useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
@@ -30,12 +36,20 @@ import {
 } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 
-const MODES: { key: AudioMode; label: string }[] = [
+type HistoryModeFilter = AudioMode | "all";
+
+const MODES: { key: HistoryModeFilter; label: string }[] = [
+  { key: "all", label: "All" },
   { key: "tilawat", label: "Tilawat" },
   { key: "translation", label: "Translation" },
   { key: "tafseer", label: "Tafseer" },
 ];
 const MODE_KEY = "@mode_history";
+const PROGRESS_PREFIX = "@audio_progress_";
+
+function isHistoryModeFilter(value: string | null): value is HistoryModeFilter {
+  return MODES.some((item) => item.key === value);
+}
 
 function formatPlayedAt(timestamp: number) {
   const date = new Date(timestamp);
@@ -62,7 +76,8 @@ export default function HistoryScreen() {
   } = useHeaderVisibility();
   const { handleScroll: handleTabBarScroll, showTabBar } =
     useTabBarVisibility();
-  const [mode, setMode] = useState<AudioMode | null>(null);
+  const [mode, setMode] = useState<HistoryModeFilter | null>(null);
+  const { offlineHeaderExtra } = useOffline();
   const [history, setHistory] = useState<HistoryEntry[]>([]);
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -82,7 +97,7 @@ export default function HistoryScreen() {
 
   useEffect(() => {
     AsyncStorage.getItem(MODE_KEY).then((saved) => {
-      setMode((saved as AudioMode) || "tilawat");
+      setMode(isHistoryModeFilter(saved) ? saved : "tilawat");
     });
   }, []);
 
@@ -96,47 +111,158 @@ export default function HistoryScreen() {
 
   const filteredHistory = useMemo(() => {
     const selectedMode = mode ?? "tilawat";
+    if (selectedMode === "all") return history;
     return history.filter((item) => item.mode === selectedMode);
   }, [history, mode]);
 
-  useEffect(() => {
+  const refreshAudioProgress = useCallback(() => {
     if (filteredHistory.length === 0) {
       setAudioProgress({});
       return;
     }
 
-    const keys = filteredHistory.map((item) => `@audio_progress_${item.id}`);
-    AsyncStorage.multiGet(keys).then((pairs) => {
-      const map: Record<string, number> = {};
-      pairs.forEach(([key, value]) => {
-        if (!value) return;
-        try {
-          const { position, duration } = JSON.parse(value) as {
-            position?: number;
-            duration?: number;
-          };
-          if (duration && duration > 0 && position && position > 0) {
-            map[key.replace("@audio_progress_", "")] = Math.min(
-              (position / duration) * 100,
-              100,
-            );
+    const keys = filteredHistory.map((item) => `${PROGRESS_PREFIX}${item.id}`);
+    AsyncStorage.multiGet(keys)
+      .then((pairs) => {
+        const map: Record<string, number> = {};
+        pairs.forEach(([key, value]) => {
+          if (!value) return;
+          try {
+            const parsed = JSON.parse(value) as {
+              position?: number;
+              duration?: number;
+              completed?: boolean;
+            };
+            const position =
+              typeof parsed.position === "number" ? parsed.position : 0;
+            const duration =
+              typeof parsed.duration === "number" ? parsed.duration : 0;
+            if (duration > 0 && (position > 0 || parsed.completed)) {
+              map[key.replace(PROGRESS_PREFIX, "")] = parsed.completed
+                ? 100
+                : Math.min((position / duration) * 100, 100);
+            }
+          } catch {
+            // ignore malformed progress entries
           }
-        } catch {
-          // ignore malformed progress entries
-        }
-      });
-      setAudioProgress(map);
-    });
+        });
+        setAudioProgress(map);
+      })
+      .catch(() => {});
   }, [filteredHistory]);
 
-  const switchMode = (newMode: AudioMode) => {
+  useEffect(() => {
+    refreshAudioProgress();
+  }, [refreshAudioProgress]);
+
+  // Keep card progress bars in sync with pause/resume/track changes.
+  useEffect(() => {
+    const timer = setTimeout(refreshAudioProgress, 500);
+    return () => clearTimeout(timer);
+  }, [isBrowsePlaying, currentTrack?.id, refreshAudioProgress]);
+
+  const switchMode = (newMode: HistoryModeFilter) => {
     if (newMode === mode) return;
     setMode(newMode);
-    AsyncStorage.setItem(MODE_KEY, newMode);
+    void AsyncStorage.setItem(MODE_KEY, newMode);
     setShowModeMenu(false);
   };
 
+  const clearProgressForSelectedMode = async () => {
+    const selectedMode = mode ?? "tilawat";
+    const selectedLabel = getModeLabel(selectedMode);
+    const keysToRemove = new Set<string>();
+    const clearedTrackIds = new Set<string>();
+
+    if (selectedMode === "all") {
+      const allKeys = await AsyncStorage.getAllKeys();
+      allKeys
+        .filter((key) => key.startsWith(PROGRESS_PREFIX))
+        .forEach((key) => {
+          keysToRemove.add(key);
+          clearedTrackIds.add(key.slice(PROGRESS_PREFIX.length));
+        });
+    } else {
+      // Clear saved progress of history entries for the selected mode.
+      history.forEach((item) => {
+        if (item.mode === selectedMode) {
+          keysToRemove.add(`${PROGRESS_PREFIX}${item.id}`);
+          clearedTrackIds.add(item.id);
+        }
+      });
+
+      // Also clear matching progress for tracks no longer in the history list.
+      const allKeys = await AsyncStorage.getAllKeys();
+      const otherProgressKeys = allKeys.filter(
+        (key) => key.startsWith(PROGRESS_PREFIX) && !keysToRemove.has(key),
+      );
+      if (otherProgressKeys.length > 0) {
+        const pairs = await AsyncStorage.multiGet(otherProgressKeys);
+        pairs.forEach(([key, value]) => {
+          if (!value) return;
+          try {
+            const parsed = JSON.parse(value) as { mode?: string };
+            if (parsed.mode === selectedMode) {
+              keysToRemove.add(key);
+              clearedTrackIds.add(key.slice(PROGRESS_PREFIX.length));
+            }
+          } catch {
+            // ignore malformed progress entries
+          }
+        });
+      }
+    }
+
+    // If a cleared track is currently loaded and paused, reset it to 0 too.
+    if (
+      currentTrack &&
+      clearedTrackIds.has(currentTrack.id) &&
+      !isBrowsePlaying
+    ) {
+      await TrackPlayer.seekTo(0).catch(() => {});
+    }
+
+    if (keysToRemove.size > 0) {
+      await AsyncStorage.multiRemove(Array.from(keysToRemove));
+    }
+    refreshAudioProgress();
+
+    if (Platform.OS === "android") {
+      ToastAndroid.show(
+        `Cleared ${selectedLabel} progress`,
+        ToastAndroid.SHORT,
+      );
+    }
+  };
+
+  const handleClearAllProgress = () => {
+    const selectedMode = mode ?? "tilawat";
+    const selectedLabel = getModeLabel(selectedMode);
+    Alert.alert(
+      "Clear All Progress",
+      `Clear all playback progress for ${selectedLabel} audios? Next time you play them, they will start from the beginning. Your history list and downloads will stay.`,
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Clear",
+          style: "destructive",
+          onPress: () => {
+            void clearProgressForSelectedMode().catch((error) => {
+              console.error("[History] Clear progress error:", error);
+              Alert.alert(
+                "Could not clear progress",
+                "Sorry, we could not clear the progress right now. Please try again.",
+              );
+            });
+          },
+        },
+      ],
+    );
+  };
+
   const handlePlay = (item: HistoryEntry) => {
+    playbackQueueOrigin.current = "history";
+    playbackTrackModes.current[item.id] = item.mode;
     if (currentTrack?.id === item.id && isBrowsePlaying) {
       void pauseBrowse();
       return;
@@ -233,7 +359,7 @@ export default function HistoryScreen() {
     transform: [{ translateY: headerTranslateY.value }],
   }));
 
-  const getModeLabel = (m: AudioMode) => {
+  const getModeLabel = (m: HistoryModeFilter) => {
     return MODES.find((item) => item.key === m)?.label || "Tilawat";
   };
 
@@ -254,7 +380,10 @@ export default function HistoryScreen() {
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
           <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[104px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
+              <View
+                className="absolute right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10"
+                style={{ top: 104 + offlineHeaderExtra }}
+              >
                 {MODES.map((item, index) => (
                   <TouchableOpacity
                     key={item.key}
@@ -290,26 +419,47 @@ export default function HistoryScreen() {
         style={[headerAnimatedStyle]}
         className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
-        <View className="px-4 pb-3 pt-14">
+        <View
+          className="px-4 pb-3"
+          style={{ paddingTop: 56 + offlineHeaderExtra }}
+        >
           <View className="flex-row items-center justify-between gap-3">
             <Text className="text-2xl font-bold text-[#17130b]">History</Text>
 
-            <TouchableOpacity
-              onPress={() => setShowModeMenu(!showModeMenu)}
-              className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
-              accessibilityLabel="Select mode"
-            >
-              <Text className="text-sm font-semibold text-white">
-                {getModeLabel(mode)}
-              </Text>
-              <MaterialIcons
-                name={
-                  showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
-                }
-                size={20}
-                color="#ffffff"
-              />
-            </TouchableOpacity>
+            <View className="flex-row items-center gap-2">
+              <TouchableOpacity
+                onPress={handleClearAllProgress}
+                className="px-3 py-2.5 rounded-xl flex-row items-center gap-1 bg-white border border-amber-700/30"
+                accessibilityRole="button"
+                accessibilityLabel={`Clear all ${getModeLabel(mode)} progress`}
+              >
+                <MaterialIcons
+                  name="delete-outline"
+                  size={18}
+                  color="#b45309"
+                />
+                <Text className="text-xs font-semibold text-[#17130b]">
+                  Clear All
+                </Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                onPress={() => setShowModeMenu(!showModeMenu)}
+                className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
+                accessibilityLabel="Select mode"
+              >
+                <Text className="text-sm font-semibold text-white">
+                  {getModeLabel(mode)}
+                </Text>
+                <MaterialIcons
+                  name={
+                    showModeMenu ? "keyboard-arrow-up" : "keyboard-arrow-down"
+                  }
+                  size={20}
+                  color="#ffffff"
+                />
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
       </Animated.View>
@@ -317,13 +467,15 @@ export default function HistoryScreen() {
       {loading ? (
         <View
           className="items-center justify-center flex-1"
-          style={{ paddingTop: 120 }}
+          style={{ paddingTop: 120 + offlineHeaderExtra }}
         >
           <ActivityIndicator size="large" color={colors.primary.dark} />
           <Text className="mt-3 text-[#8b8375]">Loading history...</Text>
         </View>
       ) : (
         <Animated.FlatList
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
           data={filteredHistory}
           keyExtractor={(item) => `${item.mode}-${item.id}`}
           onScroll={handleScroll}
@@ -380,6 +532,15 @@ export default function HistoryScreen() {
                         />
                       </View>
                     )}
+                    {progressPercent >= 100 && (
+                      <View className="absolute top-1 left-1 rounded-full bg-white/95 p-0.5">
+                        <MaterialIcons
+                          name="check-circle"
+                          size={18}
+                          color="#b45309"
+                        />
+                      </View>
+                    )}
                     {progressPercent > 0 && (
                       <View
                         className="absolute bottom-0 left-0 right-0 overflow-hidden"
@@ -413,6 +574,7 @@ export default function HistoryScreen() {
                       {item.title}
                     </Text>
                     <Text className="text-xs text-[#8b8375]">
+                      {mode === "all" ? `${getModeLabel(item.mode)} • ` : ""}
                       {formatPlayedAt(item.playedAt)}
                     </Text>
                   </View>
@@ -450,7 +612,7 @@ export default function HistoryScreen() {
             );
           }}
           contentContainerStyle={{
-            paddingTop: 120,
+            paddingTop: 120 + offlineHeaderExtra,
             paddingBottom: miniPlayerPadding,
           }}
           showsVerticalScrollIndicator={false}

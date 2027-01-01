@@ -3,6 +3,10 @@ import { colors } from "@/constants/theme";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import { formatDuration, type AudioMode } from "@/services/appwrite";
 import { historyManager, type HistoryEntry } from "@/services/historyManager";
+import {
+  playbackQueueOrigin,
+  playbackTrackModes,
+} from "@/services/playbackOrigin";
 import { MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
@@ -99,6 +103,8 @@ export default function HistoryWebScreen() {
   }, [filteredHistory]);
 
   const handlePlay = (item: HistoryEntry) => {
+    playbackQueueOrigin.current = "history";
+    playbackTrackModes.current[item.id] = item.mode;
     if (currentTrack?.id === item.id && isBrowsePlaying) {
       void pauseBrowse();
       return;
@@ -131,6 +137,7 @@ export default function HistoryWebScreen() {
   return (
     <View className="flex-1">
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         className="flex-1"
         contentContainerStyle={{
           padding: 40,

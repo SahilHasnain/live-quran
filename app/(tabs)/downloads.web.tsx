@@ -6,10 +6,18 @@ import {
   downloadManager,
   type DownloadedAudio,
 } from "@/services/downloadManager";
-import { MaterialIcons } from "@expo/vector-icons";
+import { playbackQueueOrigin } from "@/services/playbackOrigin";
+import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import { Image } from "expo-image";
+import { LinearGradient } from "expo-linear-gradient";
 import { useFocusEffect } from "expo-router";
-import React, { useCallback, useMemo, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ActivityIndicator,
   Platform,
@@ -42,11 +50,29 @@ function formatFileSize(bytes: number): string | null {
     : `${Math.max(1, Math.round(bytes / 1024))} KB`;
 }
 
+function shuffleArray<T>(items: T[]): T[] {
+  const next = [...items];
+  for (let i = next.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [next[i], next[j]] = [next[j], next[i]];
+  }
+  return next;
+}
+
 export default function DownloadsWebScreen() {
-  const { playTrack, currentTrack, isBrowsePlaying, play, pauseBrowse } =
-    useTrackPlayer();
+  const {
+    playTrack,
+    currentTrack,
+    isBrowsePlaying,
+    play,
+    pauseBrowse,
+    isBrowseEnded,
+    isAutoplay,
+  } = useTrackPlayer();
   const [mode, setMode] = useState<ModeFilter>("all");
   const [downloads, setDownloads] = useState<DownloadedAudio[]>([]);
+  const [isShuffled, setIsShuffled] = useState(false);
+  const [shuffledOrder, setShuffledOrder] = useState<string[] | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [loading, setLoading] = useState(true);
 
@@ -66,14 +92,80 @@ export default function DownloadsWebScreen() {
 
   const filteredDownloads = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
-    return downloads.filter(
+    const matching = downloads.filter(
       (item) =>
         (mode === "all" || item.mode === mode) &&
         (query.length === 0 || item.title.toLowerCase().includes(query)),
     );
-  }, [downloads, mode, searchQuery]);
+
+    if (!isShuffled || !shuffledOrder) return matching;
+
+    const orderMap = new Map(shuffledOrder.map((id, idx) => [id, idx]));
+    return [...matching].sort((a, b) => {
+      const ai = orderMap.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const bi = orderMap.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      return ai - bi;
+    });
+  }, [downloads, mode, searchQuery, isShuffled, shuffledOrder]);
+
+  const autoplayRef = useRef({
+    isAutoplay,
+    filteredDownloads,
+    currentTrack,
+    playTrack,
+  });
+
+  useEffect(() => {
+    autoplayRef.current = {
+      isAutoplay,
+      filteredDownloads,
+      currentTrack,
+      playTrack,
+    };
+  });
+
+  useEffect(() => {
+    if (!isBrowseEnded) return;
+    const {
+      isAutoplay: autoplayEnabled,
+      filteredDownloads: list,
+      currentTrack: activeTrack,
+      playTrack: playNextTrack,
+    } = autoplayRef.current;
+    if (!autoplayEnabled || !activeTrack) return;
+    if (playbackQueueOrigin.current !== "downloads") return;
+
+    const currentIndex = list.findIndex((d) => d.id === activeTrack.id);
+    if (currentIndex === -1 || currentIndex >= list.length - 1) return;
+
+    const next = list[currentIndex + 1];
+    void playNextTrack(
+      {
+        id: next.id,
+        title: next.title,
+        duration: next.duration,
+        fileId: next.localUri,
+        thumbnail: next.thumbnail || null,
+        youtubeId: "",
+        uploader: null,
+      },
+      next.mode,
+    );
+  }, [isBrowseEnded]);
+
+  const handleShuffle = () => {
+    if (isShuffled) {
+      setIsShuffled(false);
+      setShuffledOrder(null);
+      return;
+    }
+
+    setShuffledOrder(shuffleArray(downloads.map((d) => d.id)));
+    setIsShuffled(true);
+  };
 
   const handlePlay = (item: DownloadedAudio) => {
+    playbackQueueOrigin.current = "downloads";
     if (currentTrack?.id === item.id && isBrowsePlaying) {
       void pauseBrowse();
       return;
@@ -108,6 +200,34 @@ export default function DownloadsWebScreen() {
     }
   };
 
+  const handleDeleteAll = async () => {
+    const modeDownloads = downloads.filter(
+      (item) => mode === "all" || item.mode === mode,
+    );
+    if (modeDownloads.length === 0) return;
+
+    const count = modeDownloads.length;
+    const message =
+      mode === "all"
+        ? `Delete all ${count} downloaded audio${count === 1 ? "" : "s"}? This cannot be undone.`
+        : `Delete all ${count} ${getModeLabel(mode)} downloaded audio${count === 1 ? "" : "s"}? Downloads in other modes will stay.`;
+    const confirmed = typeof window === "undefined" || window.confirm(message);
+    if (!confirmed) return;
+
+    const removedIds = new Set(modeDownloads.map((item) => item.id));
+    const success = await downloadManager.clearDownloadsByMode(mode);
+    if (success) {
+      if (currentTrack && removedIds.has(currentTrack.id) && isBrowsePlaying) {
+        await pauseBrowse();
+      }
+      setDownloads(downloadManager.getAllDownloads());
+    } else if (typeof window !== "undefined") {
+      window.alert(
+        "Sorry, we could not delete the downloads right now. Please try again.",
+      );
+    }
+  };
+
   const switchMode = (newMode: ModeFilter) => {
     setMode(newMode);
   };
@@ -115,11 +235,12 @@ export default function DownloadsWebScreen() {
   return (
     <View className="flex-1">
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         className="flex-1"
         contentContainerStyle={{
           padding: 40,
           paddingTop: 45,
-          paddingBottom: currentTrack ? 140 : 48,
+          paddingBottom: currentTrack ? 180 : 110,
         }}
         showsVerticalScrollIndicator={false}
       >
@@ -155,26 +276,42 @@ export default function DownloadsWebScreen() {
           </View>
         </View>
 
-        <View className="mb-8 flex-row gap-3">
-          {MODE_FILTERS.map((item) => (
-            <TouchableOpacity
-              key={item.key}
-              onPress={() => switchMode(item.key)}
-              className={`rounded-full border px-5 py-2.5 ${
-                mode === item.key
-                  ? "border-gold-400/40 bg-gold-500/15"
-                  : "border-black/10 bg-white"
-              }`}
-            >
-              <Text
-                className={`text-sm font-semibold ${
-                  mode === item.key ? "text-gold-600" : "text-[#665f52]"
+        <View className="mb-8 flex-row items-center justify-between gap-3">
+          <View className="flex-row gap-3">
+            {MODE_FILTERS.map((item) => (
+              <TouchableOpacity
+                key={item.key}
+                onPress={() => switchMode(item.key)}
+                className={`rounded-full border px-5 py-2.5 ${
+                  mode === item.key
+                    ? "border-gold-400/40 bg-gold-500/15"
+                    : "border-black/10 bg-white"
                 }`}
               >
-                {item.label}
+                <Text
+                  className={`text-sm font-semibold ${
+                    mode === item.key ? "text-gold-600" : "text-[#665f52]"
+                  }`}
+                >
+                  {item.label}
+                </Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {filteredDownloads.length > 0 && (
+            <TouchableOpacity
+              onPress={() => void handleDeleteAll()}
+              className="rounded-full border border-amber-700/30 bg-white px-4 py-2.5 flex-row items-center gap-1.5"
+              accessibilityRole="button"
+              accessibilityLabel={`Delete all ${getModeLabel(mode)} downloads`}
+            >
+              <MaterialIcons name="delete-outline" size={18} color="#b45309" />
+              <Text className="text-sm font-semibold text-[#17130b]">
+                Delete All
               </Text>
             </TouchableOpacity>
-          ))}
+          )}
         </View>
 
         {loading ? (
@@ -292,6 +429,56 @@ export default function DownloadsWebScreen() {
       </ScrollView>
 
       <MiniPlayer />
+
+      {/* Shuffle FAB */}
+      {!loading && filteredDownloads.length > 0 && (
+        <View
+          style={{
+            position: "fixed",
+            right: 40,
+            bottom: currentTrack ? 216 : 32,
+            zIndex: 40,
+          }}
+        >
+          <TouchableOpacity
+            onPress={handleShuffle}
+            activeOpacity={0.88}
+            accessibilityRole="button"
+            accessibilityLabel={
+              isShuffled ? "Turn shuffle off" : "Shuffle downloads"
+            }
+            accessibilityState={{ selected: isShuffled }}
+            className="rounded-full bg-amber-700 border border-amber-500/40"
+            style={{
+              shadowColor: "#92400e",
+              shadowOffset: { width: 0, height: 6 },
+              shadowOpacity: 0.32,
+              shadowRadius: 12,
+            }}
+          >
+            <LinearGradient
+              colors={
+                isShuffled ? ["#92400e", "#78350f"] : ["#d97706", "#b45309"]
+              }
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={{ borderRadius: 999 }}
+            >
+              <View className="h-14 flex-row items-center gap-2 px-5">
+                <Ionicons name="shuffle" size={21} color="#ffffff" />
+                <Text className="text-sm font-semibold tracking-wide text-white">
+                  {isShuffled ? "Shuffle On" : "Shuffle"}
+                </Text>
+                {isShuffled && (
+                  <View className="ml-0.5 h-4 w-4 items-center justify-center rounded-full bg-white/25">
+                    <Ionicons name="checkmark" size={11} color="#ffffff" />
+                  </View>
+                )}
+              </View>
+            </LinearGradient>
+          </TouchableOpacity>
+        </View>
+      )}
     </View>
   );
 }

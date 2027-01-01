@@ -9,6 +9,7 @@ import {
   type AudioMode,
   type QuranAudio,
 } from "@/services/appwrite";
+import { playbackQueueOrigin } from "@/services/playbackOrigin";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { Image } from "expo-image";
@@ -138,6 +139,7 @@ export default function BrowseWebScreen() {
     const { isAutoplay, audios, currentTrack, mode, playTrack } =
       autoplayRef.current;
     if (!isAutoplay || !currentTrack) return;
+    if (playbackQueueOrigin.current !== "browse") return;
     const currentIndex = audios.findIndex(
       (audio) => audio.$id === currentTrack.id,
     );
@@ -237,6 +239,7 @@ export default function BrowseWebScreen() {
   };
 
   const handlePlay = (item: QuranAudio) => {
+    playbackQueueOrigin.current = "browse";
     if (currentTrack?.id === item.$id && isBrowsePlaying) {
       void pauseBrowse();
       return;
@@ -286,6 +289,7 @@ export default function BrowseWebScreen() {
   return (
     <View className="flex-1 bg-transparent">
       <ScrollView
+        keyboardShouldPersistTaps="handled"
         className="flex-1"
         contentContainerStyle={{
           padding: 40,

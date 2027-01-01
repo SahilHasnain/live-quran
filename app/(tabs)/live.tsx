@@ -1,4 +1,5 @@
 import { colors } from "@/constants/theme";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { QuranMode, useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
@@ -37,6 +38,7 @@ const LIVE_SERVICE_AVAILABLE = false;
 
 export default function Index() {
   const { showTabBar } = useTabBarVisibility();
+  const { offlineHeaderExtra } = useOffline();
   const {
     isLivePlaying,
     isLiveBuffering,
@@ -119,7 +121,10 @@ export default function Index() {
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
           <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[116px] right-6 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
+              <View
+                className="absolute right-6 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10"
+                style={{ top: 116 + offlineHeaderExtra }}
+              >
                 {MODES.map((m, index) => (
                   <TouchableOpacity
                     key={m.key}
@@ -234,7 +239,10 @@ export default function Index() {
       )}
 
       {/* Header */}
-      <View className="px-6 pb-4 pt-14">
+      <View
+        className="px-6 pb-4"
+        style={{ paddingTop: 56 + offlineHeaderExtra }}
+      >
         <View className="flex-row items-center justify-between">
           <View>
             <Text className="text-xl font-bold text-[#17130b]">
@@ -277,6 +285,8 @@ export default function Index() {
       </View>
 
       <ScrollView
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         className="flex-1"
         contentContainerStyle={{ paddingBottom: 220 }}
         showsVerticalScrollIndicator={false}

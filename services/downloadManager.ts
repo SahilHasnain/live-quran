@@ -188,6 +188,41 @@ class DownloadManager {
     }
   }
 
+  async clearDownloadsByMode(
+    mode: DownloadedAudio["mode"] | "all",
+  ): Promise<boolean> {
+    if (mode === "all") {
+      return this.clearAllDownloads();
+    }
+
+    try {
+      const targets = Array.from(this.downloads.values()).filter(
+        (download) => download.mode === mode,
+      );
+
+      for (const download of targets) {
+        try {
+          await FileSystem.deleteAsync(download.localUri, {
+            idempotent: true,
+          });
+          this.downloads.delete(download.id);
+        } catch (fileError) {
+          console.error(
+            "[DownloadManager] Delete file error:",
+            download.id,
+            fileError,
+          );
+        }
+      }
+
+      await this.saveDownloads();
+      return true;
+    } catch (error) {
+      console.error("[DownloadManager] Clear mode downloads error:", error);
+      return false;
+    }
+  }
+
   private async saveDownloads() {
     try {
       const downloads = Array.from(this.downloads.values());

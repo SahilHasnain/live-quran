@@ -1,6 +1,7 @@
 import { MiniPlayer } from "@/components/MiniPlayer";
 import { colors } from "@/constants/theme";
 import { useHeaderVisibility } from "@/contexts/HeaderVisibilityContext";
+import { useOffline } from "@/contexts/OfflineContext";
 import { useTabBarVisibility } from "@/contexts/TabBarVisibilityContext";
 import { useTrackPlayer } from "@/contexts/TrackPlayerContext";
 import {
@@ -13,6 +14,7 @@ import {
   type QuranAudio,
 } from "@/services/appwrite";
 import { downloadManager } from "@/services/downloadManager";
+import { playbackQueueOrigin } from "@/services/playbackOrigin";
 import { Ionicons, MaterialIcons } from "@expo/vector-icons";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import * as Haptics from "expo-haptics";
@@ -23,6 +25,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  BackHandler,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
@@ -108,6 +112,7 @@ export default function AudiosScreen() {
   const { handleScroll: handleTabBarScroll, showTabBar } =
     useTabBarVisibility();
   const insets = useSafeAreaInsets();
+  const { offlineHeaderExtra } = useOffline();
   const [mode, setMode] = useState<AudioMode | null>(null);
   const [audios, setAudios] = useState<QuranAudio[]>([]);
   const [orderedAudios, setOrderedAudios] = useState<QuranAudio[]>([]);
@@ -117,6 +122,8 @@ export default function AudiosScreen() {
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeSearch, setActiveSearch] = useState("");
+  const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const searchInputRef = useRef<TextInput>(null);
   const [downloads, setDownloads] = useState<Set<string>>(new Set());
   const [downloading, setDownloading] = useState<Set<string>>(new Set());
   const [showModeMenu, setShowModeMenu] = useState(false);
@@ -154,6 +161,7 @@ export default function AudiosScreen() {
     const { isAutoplay, audios, currentTrack, mode, playTrack } =
       autoplayRef.current;
     if (!isAutoplay || !currentTrack) return;
+    if (playbackQueueOrigin.current !== "browse") return;
 
     const currentIndex = audios.findIndex((a) => a.$id === currentTrack.id);
     if (currentIndex === -1 || currentIndex >= audios.length - 1) return;
@@ -232,44 +240,65 @@ export default function AudiosScreen() {
     loadAudios(0, activeSearch, mode);
   }, [activeSearch, mode, loadAudios]);
 
-  // Load persisted listen progress for all visible audios
-  useEffect(() => {
+  const refreshAudioProgress = useCallback(() => {
     if (audios.length === 0) return;
     const keys = audios.map((a) => `@audio_progress_${a.$id}`);
-    AsyncStorage.multiGet(keys).then((pairs) => {
-      const map: Record<string, number> = {};
-      pairs.forEach(([key, value]) => {
-        if (!value) return;
-        try {
-          const { position, duration } = JSON.parse(value);
-          if (duration > 0) {
-            map[key.replace("@audio_progress_", "")] = Math.min(
-              (position / duration) * 100,
-              100,
-            );
+    AsyncStorage.multiGet(keys)
+      .then((pairs) => {
+        const map: Record<string, number> = {};
+        pairs.forEach(([key, value]) => {
+          if (!value) return;
+          try {
+            const parsed = JSON.parse(value) as {
+              position?: number;
+              duration?: number;
+              completed?: boolean;
+            };
+            const position =
+              typeof parsed.position === "number" ? parsed.position : 0;
+            const duration =
+              typeof parsed.duration === "number" ? parsed.duration : 0;
+            if (duration > 0) {
+              map[key.replace("@audio_progress_", "")] = parsed.completed
+                ? 100
+                : Math.min((position / duration) * 100, 100);
+            }
+          } catch {
+            // ignore malformed entries
           }
-        } catch {
-          // ignore malformed entries
-        }
-      });
-      setAudioProgress(map);
-    });
+        });
+        setAudioProgress(map);
+      })
+      .catch(() => {});
   }, [audios]);
+
+  // Load persisted listen progress for all visible audios
+  useEffect(() => {
+    refreshAudioProgress();
+  }, [refreshAudioProgress]);
+
+  // Refresh card progress/done state when playback pauses, resumes, or ends.
+  useEffect(() => {
+    const timer = setTimeout(refreshAudioProgress, 500);
+    return () => clearTimeout(timer);
+  }, [isBrowsePlaying, isBrowseEnded, currentTrack?.id, refreshAudioProgress]);
 
   useFocusEffect(
     useCallback(() => {
       showHeader();
       showTabBar();
+      refreshAudioProgress();
       downloadManager.initialize().then(() => {
         const allDownloads = downloadManager.getAllDownloads();
         setDownloads(new Set(allDownloads.map((d) => d.id)));
       });
-    }, [showHeader, showTabBar]),
+    }, [showHeader, showTabBar, refreshAudioProgress]),
   );
 
   const switchMode = (newMode: AudioMode) => {
     if (newMode === mode) return;
     setMode(newMode);
+    Keyboard.dismiss();
     AsyncStorage.setItem(MODE_KEY, newMode);
     setSearchQuery("");
     setActiveSearch("");
@@ -285,9 +314,40 @@ export default function AudiosScreen() {
   };
 
   const clearSearch = () => {
+    if (debounceRef.current) {
+      clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
     setSearchQuery("");
     setActiveSearch("");
   };
+
+  // Android hardware back exits search mode before leaving the screen.
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== "android") return;
+
+      const subscription = BackHandler.addEventListener(
+        "hardwareBackPress",
+        () => {
+          if (
+            searchQuery.length > 0 ||
+            activeSearch.length > 0 ||
+            isSearchFocused
+          ) {
+            clearSearch();
+            searchInputRef.current?.blur();
+            Keyboard.dismiss();
+            setIsSearchFocused(false);
+            return true;
+          }
+          return false;
+        },
+      );
+
+      return () => subscription.remove();
+    }, [searchQuery, activeSearch, isSearchFocused]),
+  );
 
   const handleShuffle = () => {
     if (isShuffled) {
@@ -307,6 +367,7 @@ export default function AudiosScreen() {
   };
 
   const handlePlay = (item: QuranAudio) => {
+    playbackQueueOrigin.current = "browse";
     // If this track is currently playing, toggle pause/play
     if (currentTrack?.id === item.$id && isBrowsePlaying) {
       pauseBrowse();
@@ -642,6 +703,15 @@ export default function AudiosScreen() {
                   />
                 </View>
               )}
+              {progressPercent >= 100 && (
+                <View className="absolute top-1 right-1 rounded-full bg-white/95 p-0.5">
+                  <MaterialIcons
+                    name="check-circle"
+                    size={18}
+                    color="#b45309"
+                  />
+                </View>
+              )}
               {progressPercent > 0 && (
                 <View
                   className="absolute bottom-0 left-0 right-0 overflow-hidden"
@@ -833,7 +903,10 @@ export default function AudiosScreen() {
         <TouchableWithoutFeedback onPress={() => setShowModeMenu(false)}>
           <View className="flex-1 bg-black/10">
             <TouchableWithoutFeedback>
-              <View className="absolute top-[72px] right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10">
+              <View
+                className="absolute right-4 bg-white rounded-xl overflow-hidden shadow-lg border border-black/10"
+                style={{ top: 72 + offlineHeaderExtra }}
+              >
                 {MODES.map((m, index) => (
                   <TouchableOpacity
                     key={m.key}
@@ -875,13 +948,19 @@ export default function AudiosScreen() {
         className="absolute top-0 left-0 right-0 z-50 bg-[#fcfaf5]"
       >
         {/* Header with Search and Mode Selector */}
-        <View className="px-4 pb-2 pt-14">
+        <View
+          className="px-4 pb-2"
+          style={{ paddingTop: 56 + offlineHeaderExtra }}
+        >
           <View className="flex-row items-center gap-3">
             <View className="flex-1 flex-row items-center bg-white rounded-xl border border-amber-700/30 px-3 gap-2">
               <MaterialIcons name="search" size={20} color="#525252" />
               <TextInput
+                ref={searchInputRef}
                 value={searchQuery}
                 onChangeText={onSearchChange}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
                 placeholder="Search audios..."
                 placeholderTextColor="#525252"
                 className="flex-1 py-3 text-sm text-[#17130b]"
@@ -902,7 +981,10 @@ export default function AudiosScreen() {
 
             {/* Mode Selector Button */}
             <TouchableOpacity
-              onPress={() => setShowModeMenu(!showModeMenu)}
+              onPress={() => {
+                Keyboard.dismiss();
+                setShowModeMenu(!showModeMenu);
+              }}
               className="bg-amber-700 px-4 py-2.5 rounded-xl flex-row items-center gap-2"
               accessibilityLabel="Select mode"
             >
@@ -955,6 +1037,9 @@ export default function AudiosScreen() {
         </View>
       ) : (
         <Animated.FlatList
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onTouchEnd={() => Keyboard.dismiss()}
           data={audios}
           keyExtractor={(item) => item.$id}
           renderItem={renderItem}

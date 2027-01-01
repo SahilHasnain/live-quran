@@ -44,7 +44,11 @@ export default function LiveWebScreen() {
   const activeMode = MODES.find((mode) => mode.key === currentMode) ?? MODES[0];
 
   return (
-    <ScrollView className="flex-1" contentContainerStyle={{ flexGrow: 1 }}>
+    <ScrollView
+      keyboardShouldPersistTaps="handled"
+      className="flex-1"
+      contentContainerStyle={{ flexGrow: 1 }}
+    >
       <View className="flex-1 px-10 py-10">
         <View className="mb-8 flex-row items-start justify-between">
           <View className="max-w-[640px]">
